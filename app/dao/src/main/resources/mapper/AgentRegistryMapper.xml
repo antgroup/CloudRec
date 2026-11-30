@@ -193,6 +193,10 @@
             #{status}
         </foreach>
     </select>
+    <update id="transitionHealth">
+        UPDATE agent_registry SET status = #{status}
+        WHERE id = #{agent.id} AND status = #{agent.status} AND registry_time = #{agent.registryTime}
+    </update>
     <select id="findCount" resultType="java.lang.Integer">
         SELECT COUNT(distinct agent_name,registry_value,once_token)
         FROM agent_registry
@@ -227,14 +231,20 @@
         <include refid="getListLimit"></include>
     </select>
 
-    <select id="findAggList" resultMap="ResultMapWithBLOBs">
-        SELECT
-        gmt_create, gmt_modified, registry_value, registry_time, cron, status,agent_name,once_token,
-        GROUP_CONCAT(platform) as platform,health_status
-        FROM agent_registry
-        <include refid="findListWhere"></include>
-        GROUP BY agent_name,once_token
-        ORDER BY id DESC
+    <resultMap id="InventoryMap" type="com.alipay.dao.po.AgentRegistryPO" extends="BaseResultMap">
+        <result column="username" property="username"/>
+    </resultMap>
+    <select id="findAggList" resultMap="InventoryMap">
+        SELECT a.id, a.gmt_create, a.gmt_modified, a.registry_value, a.registry_time,
+               a.cron, a.status, a.agent_name, a.health_status, workers.platform,
+               (SELECT u.username FROM agent_registry_token t JOIN `user` u ON u.user_id = t.user_id
+                  WHERE t.once_token = a.once_token ORDER BY t.id LIMIT 1) AS username
+        FROM (SELECT MIN(id) AS id, GROUP_CONCAT(platform ORDER BY platform) AS platform
+              FROM agent_registry
+              <include refid="findListWhere"/>
+              GROUP BY agent_name, once_token) workers
+        JOIN agent_registry a ON a.id = workers.id
+        ORDER BY a.id DESC
     </select>
     <select id="findListByOnceToken" resultMap="BaseResultMap">
         SELECT
@@ -242,10 +252,11 @@
         FROM agent_registry
         WHERE once_token = #{onceToken,jdbcType=VARCHAR}
     </select>
-    <select id="findAll" resultMap="BaseResultMap">
-        SELECT
-        <include refid="Base_Column_List"></include>
-        FROM agent_registry
+    <select id="findByPersistentToken" resultMap="BaseResultMap">
+        SELECT a.id, a.platform, a.registry_value, a.secret_key, a.status, a.persistent_token
+        FROM agent_registry a JOIN agent_registry_token t ON t.once_token = a.once_token
+          AND t.device_id = a.registry_value AND t.used = 1
+        WHERE a.persistent_token = #{token} LIMIT 1
     </select>
 
     <sql id="getListLimit">

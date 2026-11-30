@@ -20,14 +20,9 @@ import com.alibaba.fastjson.JSON;
 import com.alibaba.fastjson.JSONArray;
 import com.alibaba.fastjson.JSONObject;
 import com.alipay.application.share.vo.ApiResponse;
-import com.alipay.dao.mapper.OpenApiAuthMapper;
-import com.alipay.dao.po.OpenApiAuthPO;
-import jakarta.annotation.Resource;
 import jakarta.servlet.http.HttpServletRequest;
 import org.apache.commons.codec.digest.DigestUtils;
-import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.logging.log4j.util.Strings;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -54,9 +49,6 @@ public class DigestSignUtils {
 
     private static final Logger logger = LoggerFactory.getLogger(DigestSignUtils.class);
     
-    @Resource
-    private OpenApiAuthMapper openApiAuthMapper;
-
     public static final String TIMESTAMP = "timestamp";
     public static final String ACCESS_KEY_NAME = "access-key";
     public static final String SIGN = "sign";
@@ -78,50 +70,25 @@ public class DigestSignUtils {
      * @param request HTTP request containing authentication headers
      * @return ApiResponse indicating authentication result
      */
-    public ApiResponse<String> isAuth(HttpServletRequest request) {
-        Map<String, String> headerMap = getHeadersInfo(request);
-
-        // Check if header key "version" has value "V1" or "v1" to determine version
-        boolean useV2 = headerMap.entrySet().stream()
-                .anyMatch(entry -> 
-                    "version".equalsIgnoreCase(entry.getKey()) && 
-                    ("V2".equals(entry.getValue()) || "v2".equals(entry.getValue()))
-                );
-        if (useV2) {
-            logger.info("Using V2 authentication as default");
-            return isAuthV2(request);
-        } else {
-            logger.info("Using V1 authentication based on header content");
-            return isAuthV1(request);
+    public ApiResponse<String> isAuth(HttpServletRequest request, String secretKey) {
+        if (StringUtils.isBlank(secretKey)) {
+            return new ApiResponse<>(ApiResponse.ACCESS_DENIED, "Authentication failed");
         }
+        if ("V2".equalsIgnoreCase(request.getHeader("version"))) {
+            return isAuthV2(request, secretKey);
+        }
+        return isAuthV1(request, secretKey);
     }
 
-    public ApiResponse<String> isAuthV1(HttpServletRequest request) {
-        Map<String, String> headerMap = getHeadersInfo(request);
-        if (headerMap.isEmpty()) {
-            return new ApiResponse<>(ApiResponse.ACCESS_DENIED, "header param is empty");
-        }
-
-        String timeStamp = MapUtils.getString(headerMap, TIMESTAMP);
-        String accessKey = MapUtils.getString(headerMap, ACCESS_KEY_NAME);
-        String appSign = MapUtils.getString(headerMap, SIGN);
+    private ApiResponse<String> isAuthV1(HttpServletRequest request, String secretKey) {
+        String timeStamp = request.getHeader(TIMESTAMP);
+        String accessKey = request.getHeader(ACCESS_KEY_NAME);
+        String appSign = request.getHeader(SIGN);
         if (StringUtils.isEmpty(timeStamp) || StringUtils.isEmpty(accessKey) || StringUtils.isEmpty(appSign)) {
-            return new ApiResponse<>(ApiResponse.ACCESS_DENIED, "Timestamp or access-key or sign is empty");
+            return new ApiResponse<>(ApiResponse.ACCESS_DENIED, "Authentication failed");
         }
 
-        OpenApiAuthPO openApiAuthPO = openApiAuthMapper.findByAccessKey(accessKey);
-        if (Objects.isNull(openApiAuthPO)) {
-            return new ApiResponse<>(ApiResponse.ACCESS_DENIED, "accessKey does not exist");
-        }
-
-        if (Strings.isBlank(openApiAuthPO.getSecretKey())) {
-            return new ApiResponse<>(ApiResponse.ACCESS_DENIED, "secret-key is empty");
-        }
-
-        //accessKey+timestamp+local secretkey generates sign
-        //Get systemSecretKey from the database based on accessKey
-        String systemSecretKey = openApiAuthPO.getSecretKey();
-        String realAppSign = DigestUtils.md5Hex(accessKey + timeStamp + systemSecretKey);
+        String realAppSign = DigestUtils.md5Hex(accessKey + timeStamp + secretKey);
 
         //If the comparison is successful, it will be released.
         if (StringUtils.equals(appSign, realAppSign)) {
@@ -137,18 +104,12 @@ public class DigestSignUtils {
      * @param request HTTP request containing authentication headers
      * @return ApiResponse indicating authentication result
      */
-    public ApiResponse<String> isAuthV2(HttpServletRequest request) {
+    private ApiResponse<String> isAuthV2(HttpServletRequest request, String secretKey) {
         try {
-            Map<String, String> headerMap = getHeadersInfo(request);
-            if (headerMap.isEmpty()) {
-                logger.warn("Authentication failed: empty headers");
-                return new ApiResponse<>(ApiResponse.ACCESS_DENIED, "Authentication failed");
-            }
+            String timeStamp = request.getHeader(TIMESTAMP);
+            String accessKey = request.getHeader(ACCESS_KEY_NAME);
+            String appSign = request.getHeader(SIGN);
 
-            String timeStamp = MapUtils.getString(headerMap, TIMESTAMP);
-            String accessKey = MapUtils.getString(headerMap, ACCESS_KEY_NAME);
-            String appSign = MapUtils.getString(headerMap, SIGN);
-            
             // Validate input parameters
             if (!isValidInput(timeStamp, accessKey, appSign)) {
                 logger.warn("Authentication failed: invalid input parameters");
@@ -161,15 +122,7 @@ public class DigestSignUtils {
                 return new ApiResponse<>(ApiResponse.ACCESS_DENIED, "Authentication failed");
             }
 
-            OpenApiAuthPO openApiAuthPO = openApiAuthMapper.findByAccessKey(accessKey);
-            if (Objects.isNull(openApiAuthPO) || Strings.isBlank(openApiAuthPO.getSecretKey())) {
-                logger.warn("Authentication failed: invalid credentials for accessKey: {}", accessKey);
-                return new ApiResponse<>(ApiResponse.ACCESS_DENIED, "Authentication failed");
-            }
-
-            // Generate signature using SHA-256 with secure concatenation including request parameters
-            String systemSecretKey = openApiAuthPO.getSecretKey();
-            String realAppSign = generateSignatureWithParams(request, accessKey, timeStamp, systemSecretKey);
+            String realAppSign = generateSignatureWithParams(request, accessKey, timeStamp, secretKey);
 
             // Compare signatures using constant-time comparison
             if (MessageDigest.isEqual(appSign.getBytes(StandardCharsets.UTF_8), 
@@ -429,35 +382,6 @@ public class DigestSignUtils {
                  .map(entry -> entry.getKey() + "=" + entry.getValue())
                  .collect(Collectors.joining("&"));
      }
-
-    /**
-     * Get the request header field key-value
-     *
-     * @param request req
-     * @return java.util.Map<java.lang.String, java.lang.String>
-     */
-    private Map<String, String> getHeadersInfo(HttpServletRequest request) {
-        Map<String, String> map = new HashMap<>();
-        Enumeration<String> headerNames = request.getHeaderNames();
-        /*
-         *     Enumeration keys costs 6 milliseconds
-         * 　　Enumeration elements costs 5 milliseconds
-         * 　　Iterator keySet costs 10 milliseconds
-         * 　　Iterator entrySet costs 10 milliseconds
-         */
-        while (headerNames.hasMoreElements()) {
-            String key = headerNames.nextElement();
-            String value = request.getHeader(key);
-            map.put(key, value);
-        }
-        return map;
-    }
-
-    public static String generateKey(String input) throws NoSuchAlgorithmException {
-        MessageDigest digest = MessageDigest.getInstance("MD5");
-        byte[] hash = digest.digest(input.getBytes(StandardCharsets.UTF_8));
-        return bytesToHex(hash);
-    }
 
     /**
      * Convert byte array to lowercase hexadecimal string

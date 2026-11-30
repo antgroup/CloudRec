@@ -210,6 +210,7 @@ public class OpenApiController {
     /**
      * Save tenant information
      */
+    @OpenApi(requiresAdmin = true)
     @PostMapping("/v1/saveTenant")
     public ApiResponse<String> saveTenant(@Validated @RequestBody SaveTenantRequest req,
                                           BindingResult error) {

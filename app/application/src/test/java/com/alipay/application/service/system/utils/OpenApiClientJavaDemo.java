@@ -214,6 +214,7 @@ public class OpenApiClientJavaDemo {
                 .header("access-key", ACCESS_KEY)
                 .header("timestamp", timestamp)
                 .header("sign", signature)
+                .header("version", "V2")
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(jsonBody))
                 .build();

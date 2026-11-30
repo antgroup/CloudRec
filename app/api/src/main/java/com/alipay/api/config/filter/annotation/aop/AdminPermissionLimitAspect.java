@@ -18,10 +18,9 @@ package com.alipay.api.config.filter.annotation.aop;
 
 import com.alipay.application.service.system.domain.User;
 import com.alipay.application.service.system.domain.enums.RoleNameType;
-import com.alipay.application.service.system.utils.TokenUtil;
+import com.alipay.application.service.system.utils.PortalSessionService;
 import com.alipay.common.exception.UserNoLoginException;
 import jakarta.servlet.http.HttpServletRequest;
-import org.apache.commons.lang3.StringUtils;
 import org.aspectj.lang.annotation.Aspect;
 import org.aspectj.lang.annotation.Before;
 import org.springframework.stereotype.Component;
@@ -39,20 +38,17 @@ import org.springframework.web.context.request.ServletRequestAttributes;
 @Component
 public class AdminPermissionLimitAspect {
 
+    private final PortalSessionService sessions;
+
+    public AdminPermissionLimitAspect(PortalSessionService sessions) {
+        this.sessions = sessions;
+    }
+
     @Before("@annotation(adminPermissionLimit)")
     public void auth(AdminPermissionLimit adminPermissionLimit) {
         HttpServletRequest request = ((ServletRequestAttributes) RequestContextHolder.currentRequestAttributes()).getRequest();
-        String token = request.getHeader(adminPermissionLimit.value());
-        if (StringUtils.isBlank(token)) {
-            throw new UserNoLoginException("Token is blank");
-        }
-
-        User user = TokenUtil.parseToken(token);
-        if (user == null) {
-            throw new UserNoLoginException("Parse token error");
-        }
-
-        if (!RoleNameType.admin.name().equals(user.getRoleName().name())) {
+        User user = sessions.authenticate(request, adminPermissionLimit.value());
+        if (user.getRoleName() != RoleNameType.admin) {
             throw new UserNoLoginException("Permission denied,Requires administrator rights");
         }
     }

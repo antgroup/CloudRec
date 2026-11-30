@@ -19,7 +19,6 @@ package com.alipay.application.service.system;
 
 import com.alipay.dao.po.OpenApiAuthPO;
 
-import java.security.NoSuchAlgorithmException;
 import java.util.List;
 
 /*
@@ -31,11 +30,11 @@ import java.util.List;
  */
 public interface AccessKeyService {
 
-    void createAccessKey() throws NoSuchAlgorithmException;
+    void createAccessKey();
 
     void deleteAccessKey(Long id);
 
     void remarkAccessKey(Long id, String remark);
 
-    List<OpenApiAuthPO> queryAccessKeyList(String userId);
+    List<OpenApiAuthPO> queryAccessKeyList();
 }

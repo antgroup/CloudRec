@@ -38,7 +38,8 @@ CREATE TABLE IF NOT EXISTS `agent_registry` (
     `secret_key` varchar(255) DEFAULT NULL COMMENT '对称加密的key',
     `persistent_token` varchar(255) DEFAULT NULL COMMENT '持久化的token',
     `once_token` varchar(255) DEFAULT NULL COMMENT '使用的一次性token',
-    PRIMARY KEY(`id`)
+    PRIMARY KEY(`id`),
+    KEY `idx_agent_session` (`persistent_token`)
     ) AUTO_INCREMENT = 1 DEFAULT CHARSET = utf8mb4 COMMENT = 'agent执行信息';
 
 /********************************************************************/
@@ -68,10 +69,12 @@ CREATE TABLE IF NOT EXISTS `agent_registry_token` (
     `once_token` varchar(255) DEFAULT NULL COMMENT '临时token',
     `used` int(11) unsigned DEFAULT NULL COMMENT '临时token是否使用',
     `once_token_create_time` timestamp NULL DEFAULT NULL COMMENT '临时token的创建时间',
+    `device_id` char(64) DEFAULT NULL COMMENT 'SHA-256 identity bound at first enrollment',
     `agent_registry_id` bigint(20) unsigned DEFAULT NULL COMMENT '关联的注册agent的id',
     `user_id` varchar(255) DEFAULT NULL COMMENT '注册token创建人的user_id',
     `once_token_expire_time` timestamp NULL DEFAULT NULL COMMENT '临时token的过期时间',
-    PRIMARY KEY(`id`)
+    PRIMARY KEY(`id`),
+    KEY `idx_agent_enrollment` (`once_token`)
     ) AUTO_INCREMENT = 1 DEFAULT CHARSET = utf8mb4 COMMENT = 'agent 注册用的token';
 
 /********************************************************************/
@@ -404,10 +407,12 @@ CREATE TABLE IF NOT EXISTS `open_api_auth` (
     `gmt_create` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     `gmt_modified` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '修改时间',
     `user_id` varchar(255) DEFAULT NULL COMMENT 'userid',
+    `owner_uid` bigint unsigned DEFAULT NULL COMMENT 'immutable user primary key',
     `access_key` varchar(255) DEFAULT NULL COMMENT 'access key',
     `secret_key` varchar(255) DEFAULT NULL COMMENT 'secret key',
     `remark` varchar(1024) DEFAULT NULL COMMENT '备注信息',
-    PRIMARY KEY(`id`)
+    PRIMARY KEY(`id`),
+    KEY `idx_open_api_owner` (`owner_uid`)
     ) AUTO_INCREMENT = 1 DEFAULT CHARSET = utf8mb4 COMMENT = 'open api 认证信息';
 
 /********************************************************************/
@@ -896,6 +901,7 @@ CREATE TABLE IF NOT EXISTS `collector_record` (
     `end_time` timestamp NULL DEFAULT NULL COMMENT '结束时间',
     `registry_value` varchar(255) DEFAULT NULL COMMENT '采集器注册的唯一key',
     PRIMARY KEY(`id`),
+    KEY `idx_collector_record_account` (`cloud_account_id`, `platform`, `id`),
     KEY `idx_platform_account_time`(`platform`, `cloud_account_id`, `start_time`)
     ) AUTO_INCREMENT = 1 DEFAULT CHARSET = utf8mb4  COMMENT = '采集记录';
 
@@ -947,3 +953,5 @@ ALTER TABLE `collector_record`
     ADD COLUMN `collect_record_info` mediumtext DEFAULT NULL COMMENT '采集记录信息 JSON';
 
 ALTER TABLE `cloud_account` ADD COLUMN `enable_inverse_selection` tinyint(4) DEFAULT '0' COMMENT '资产类型是否反选0,1';
+
+ALTER TABLE `user` ADD COLUMN `session_version` BIGINT UNSIGNED NOT NULL DEFAULT 0;

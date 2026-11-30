@@ -467,14 +467,14 @@
     <delete id="commitDeleteByCloudAccountId">
         DELETE
         FROM cloud_resource_instance_v1
-        WHERE cloud_account_id = #{cloudAccountId}
+        WHERE cloud_account_id = #{cloudAccountId} AND platform = #{platform}
           AND deleted_at is not null
           and del_num >= #{delNum}
     </delete>
     <select id="findPreDeletedDataIdList" resultType="java.lang.Long">
         SELECT id
         FROM cloud_resource_instance_v1
-        WHERE cloud_account_id = #{cloudAccountId}
+        WHERE cloud_account_id = #{cloudAccountId} AND platform = #{platform}
           AND deleted_at is not null
           AND del_num >= #{delNum}
     </select>

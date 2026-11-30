@@ -20,7 +20,6 @@ import (
 	"fmt"
 	"github.com/core-sdk/config"
 	"github.com/core-sdk/log"
-	"github.com/core-sdk/utils"
 )
 
 type Executor struct {
@@ -47,9 +46,12 @@ func RunExecutor(platform *Platform) (err error) {
 		return
 	}
 
-	key, err := utils.GenerateAESKey()
-	if err != nil {
-		return
+	var key, deviceID string
+	if options.AccessToken != "" {
+		key, deviceID, err = collectorIdentity(options.ServerUrl, options.AccessToken)
+		if err != nil {
+			return err
+		}
 	}
 
 	e := Executor{
@@ -65,7 +67,7 @@ func RunExecutor(platform *Platform) (err error) {
 			Platform:      platform.Name,
 			AgentName:     options.AgentName,
 			Cron:          options.Cron,
-			RegistryValue: utils.GenerateRegistryValue(),
+			RegistryValue: deviceID,
 			SecretKey:     key,
 		},
 	}
@@ -78,7 +80,12 @@ func RunExecutor(platform *Platform) (err error) {
 		return
 	}
 
+	var session string
+	if e.registered {
+		session = e.platform.client.PersistentToken
+	}
 	e.cloudRecLogger = InitCloudRecLogger(options.ServerUrl, options.AttentionErrorTexts)
+	e.cloudRecLogger.remoteLogHook.token = session
 
 	err = e.Start()
 
@@ -91,7 +98,7 @@ func (e *Executor) Register() (err error) {
 		return
 	}
 
-	if resp == nil {
+	if resp == nil || resp.PersistentToken == "" {
 		return errors.New("no persistent token is found and data cannot be pushed to the server")
 	}
 

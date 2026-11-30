@@ -73,19 +73,15 @@ public class Agent {
         agent.setAgentName(agentName);
         agent.setCron(cron);
         agent.setSecretKey(secretKey);
-        agent.setPersistentToken(UUID.randomUUID().toString());
+        agent.setPersistentToken("cr-agent-" + UUID.randomUUID());
         agent.setOnceToken(onceToken);
         agent.setHealthStatus(healthStatus);
         return agent;
     }
 
-    public void refreshAgent(String token, String secretKey, String healthStatus) {
+    public void refreshAgent(String healthStatus) {
         this.setRegistryTime(new Date());
         this.setStatus(Status.valid.name());
-        this.setCron(cron);
-        this.setAgentName(agentName);
-        this.setSecretKey(secretKey);
-        this.setOnceToken(token);
         this.setHealthStatus(healthStatus);
     }
 }

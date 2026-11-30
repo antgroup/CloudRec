@@ -73,6 +73,11 @@ CloudRec 的租户仅用于功能管理，方便同一组织按团队管理成�
 
 建议企业自行部署 CloudRec，按业务需要管理用户和集成的权限。需要严格隔离的客户或业务部门应分别部署独立实例。详见[服务端租户说明](SECURITY.md#tenant-isolation-in-the-cloudrec-server)。
 
+升级现有服务端前，请先阅读[认证升级说明](docs/server-auth-upgrade.md)。
+
+使用仓库提供的 Compose 启动内置 Collector 时，由平台管理员为该实例签发注册凭据。
+Compose 将设备身份保存在 `collector-state` 卷中。重建容器后保留该卷，使用原注册凭据重新启动采集器。
+
 + [docker compose 部署](https://cloudrec.yuque.com/org-wiki-cloudrec-iew3sz/hocvhx/nx2syhgl3boeivqe)
 + [普通部署](https://cloudrec.yuque.com/org-wiki-cloudrec-iew3sz/hocvhx/mq6ofobgh3tle32c)
 + [本地开发](https://cloudrec.yuque.com/org-wiki-cloudrec-iew3sz/hocvhx/ztshd0t0wuabshmc)

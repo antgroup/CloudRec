@@ -30,5 +30,5 @@ public interface UserRepository {
 
     User findByUserName(String userName);
 
-    void switchTenant(String userId, Long tenantId);
+    void switchTenant(Long id, Long tenantId);
 }

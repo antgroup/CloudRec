@@ -18,7 +18,6 @@ package com.alipay.api.collector;
 
 import com.alipay.application.service.collector.AgentService;
 import com.alipay.application.service.collector.domain.TaskResp;
-import com.alipay.application.service.resource.SaveResourceService;
 import com.alipay.application.share.request.collector.*;
 import com.alipay.application.share.request.resource.DataPushRequest;
 import com.alipay.application.share.vo.ApiResponse;
@@ -50,33 +49,30 @@ import java.util.List;
 public class CollectorApi {
 
     @Resource
-    private SaveResourceService saveResourceService;
-
-    @Resource
     private AgentService agentService;
 
     private static final String PERSISTENT_TOKEN = "PERSISTENTTOKEN";
     private static final String ONCE_TOKEN = "ONCETOKEN";
 
     @PostMapping("/resource")
-    public ApiResponse<String> acceptResourceData(@Validated @RequestBody DataPushRequest dataPushRequest,
+    public ApiResponse<String> acceptResourceData(HttpServletRequest request, @Validated @RequestBody DataPushRequest dataPushRequest,
                                                   BindingResult err) throws InterruptedException {
         if (err.hasErrors()) {
             return new ApiResponse<>(err);
         }
 
-        saveResourceService.acceptResourceData(dataPushRequest);
+        agentService.acceptResourceData(request.getHeader(PERSISTENT_TOKEN), dataPushRequest);
         return ApiResponse.SUCCESS;
     }
 
     @PostMapping("/acceptRunningFinishSignal")
-    public ApiResponse<String> acceptRunningFinishSignal(@Validated @RequestBody RunningFinishSignalRequest req,
+    public ApiResponse<String> acceptRunningFinishSignal(HttpServletRequest request, @Validated @RequestBody RunningFinishSignalRequest req,
                                                          BindingResult err) {
         if (err.hasErrors()) {
             throw new IllegalArgumentException(err.toString());
         }
 
-        agentService.runningFinishSignal(req.getCloudAccountId(), req.getTaskId());
+        agentService.runningFinishSignal(request.getHeader(PERSISTENT_TOKEN), req.getCloudAccountId(), req.getCollectRecordId(), req.getTaskId());
         return ApiResponse.SUCCESS;
     }
 
@@ -117,7 +113,7 @@ public class CollectorApi {
     public ApiResponse<List<TaskResp>> listCollectorTask(HttpServletRequest request,
                                                          @RequestBody QueryCloudAccountRequest req) throws Exception {
         List<TaskResp> list = agentService.listCollectorTask(request.getHeader(PERSISTENT_TOKEN),
-                req.getRegistryValue(), req.getPlatform());
+                req.getRegistryValue(), req.getPlatform(), req.getSites());
         return new ApiResponse<>(list);
     }
 
@@ -134,7 +130,6 @@ public class CollectorApi {
         if (StringUtils.isEmpty(onceToken)) {
             throw new RuntimeException(String.format("%s is empty", ONCE_TOKEN));
         }
-        agentService.checkOnceToken(registry, onceToken);
         return agentService.registry(registry, onceToken);
     }
 
@@ -158,8 +153,8 @@ public class CollectorApi {
     }
 
     @PostMapping("/log-endpoint")
-    public ApiResponse<String> log(@RequestBody LogRequest logRequest) {
-        agentService.log(logRequest);
+    public ApiResponse<String> log(HttpServletRequest request, @RequestBody LogRequest logRequest) {
+        agentService.log(request.getHeader(PERSISTENT_TOKEN), logRequest);
         return ApiResponse.SUCCESS;
     }
 }

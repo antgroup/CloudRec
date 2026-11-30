@@ -27,7 +27,7 @@ server.port=8080
 server.url=http://localhost:8080
 # mybatis config
 mybatis.mapper-locations=classpath:/mapper/*Mapper.xml
-mybatis.configuration.log-impl=org.apache.ibatis.logging.stdout.StdOutImpl
+mybatis.configuration.log-impl=org.apache.ibatis.logging.nologging.NoLoggingImpl
 spring.datasource.url=jdbc:mariadb://localhost:3306/cloudrec_db?sslMode=disable&connectionTimeZone=Asia/Shanghai&preserveInstants=true&allowPublicKeyRetrieval=true&allowLocalInfile=false
 spring.datasource.username=root
 spring.datasource.driver-class-name=org.mariadb.jdbc.Driver

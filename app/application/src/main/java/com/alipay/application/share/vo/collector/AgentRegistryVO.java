@@ -16,12 +16,7 @@
  */
 package com.alipay.application.share.vo.collector;
 
-import com.alipay.application.service.common.utils.SpringUtils;
-import com.alipay.dao.mapper.AgentRegistryTokenMapper;
-import com.alipay.dao.mapper.UserMapper;
 import com.alipay.dao.po.AgentRegistryPO;
-import com.alipay.dao.po.AgentRegistryTokenPO;
-import com.alipay.dao.po.UserPO;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import lombok.Data;
 import org.springframework.beans.BeanUtils;
@@ -73,21 +68,6 @@ public class AgentRegistryVO {
     private String agentName;
 
     /**
-     * 加密密钥
-     */
-    private String secretKey;
-
-    /**
-     * 持久化token
-     */
-    private String persistentToken;
-
-    /**
-     * 部署token
-     */
-    private String onceToken;
-
-    /**
      * 部署人
      */
     private String username;
@@ -98,6 +78,12 @@ public class AgentRegistryVO {
      */
     private String healthStatus;
 
+    /** The bundled legacy UI posts this inventory row ID to the exit endpoint. */
+    @com.fasterxml.jackson.annotation.JsonProperty("onceToken")
+    public Long getLegacyExitId() {
+        return id;
+    }
+
     public static AgentRegistryVO build(AgentRegistryPO agentRegistryPO) {
         if (agentRegistryPO == null) {
             return null;
@@ -105,18 +91,6 @@ public class AgentRegistryVO {
 
         AgentRegistryVO agentRegistryVO = new AgentRegistryVO();
         BeanUtils.copyProperties(agentRegistryPO, agentRegistryVO);
-
-        AgentRegistryTokenMapper agentRegistryTokenMapper = SpringUtils.getApplicationContext()
-                .getBean(AgentRegistryTokenMapper.class);
-        AgentRegistryTokenPO agentRegistryTokenPO = agentRegistryTokenMapper
-                .findOne(agentRegistryPO.getOnceToken());
-        if (agentRegistryTokenPO != null) {
-            UserMapper userMapper = SpringUtils.getApplicationContext().getBean(UserMapper.class);
-            UserPO userPO = userMapper.findOne(agentRegistryTokenPO.getUserId());
-            if (userPO != null) {
-                agentRegistryVO.setUsername(userPO.getUsername());
-            }
-        }
 
         return agentRegistryVO;
     }

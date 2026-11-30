@@ -52,12 +52,11 @@ public class UserRepositoryImpl implements UserRepository {
 
     @Override
     public void save(User user) {
-        UserPO userPO = userMapper.findOne(user.getUserId());
-        if (userPO == null) {
-            userPO = userConverter.toPo(user);
+        UserPO userPO = userConverter.toPo(user);
+        if (user.getId() == null) {
             userMapper.insertSelective(userPO);
+            user.setId(userPO.getId());
         } else {
-            userPO = userConverter.toPo(user);
             userMapper.updateByPrimaryKeySelective(userPO);
         }
     }
@@ -94,8 +93,9 @@ public class UserRepositoryImpl implements UserRepository {
     }
 
     @Override
-    public void switchTenant(String userId, Long tenantId) {
-        UserPO userPO = userMapper.findOne(userId);
+    public void switchTenant(Long id, Long tenantId) {
+        UserPO userPO = new UserPO();
+        userPO.setId(id);
         userPO.setTenantId(tenantId);
         userMapper.updateByPrimaryKeySelective(userPO);
     }

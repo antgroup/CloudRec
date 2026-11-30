@@ -10,10 +10,10 @@ Requirements:
 
 
 
-1. Run the following commands
+1. Use a deployment bundle that matches your selected CloudRec release. For an existing installation, follow the [authentication upgrade guide](../../../docs/server-auth-upgrade.md) before starting the new server.
 
 ```shell
-curl -L -o cloudrec-deploy.tar.gz http://cloud-rec.oss-cn-hangzhou.aliyuncs.com/cloudrec-deploy.tar.gz && tar -xzf cloudrec-deploy.tar.gz && cd cloudrec-deploy && docker-compose up -d
+curl -fL -o cloudrec-deploy.tar.gz https://cloud-rec.oss-cn-hangzhou.aliyuncs.com/cloudrec-deploy.tar.gz && tar -xzf cloudrec-deploy.tar.gz && cd cloudrec-deploy && docker-compose up -d
 ```
 
 Run `docker ps` to check container startup 
@@ -48,16 +48,21 @@ docker logs 0e8388b5b94c -f
 
 
 ### Binary deployment CloudRec Collector
-1. Access the web console "Operations"-"Collector", click the "Deploy" button to obtain the collector deployment script
+1. Sign in as a platform administrator. In **Operations → Collector**, select **Deploy** to obtain an enrollment token for this installation.
 
 ![1747642075612-fcc8e86d-7548-46f2-a06c-941c46f6bfa8.png](./img/orgmRZhe2bN2Ay4F/1747642075612-fcc8e86d-7548-46f2-a06c-941c46f6bfa8-903872.png)
 
 
 
-2. Execute script 
+2. Install a collector built from the same source revision as the server.
+   For the repository Compose deployment, use the bundled `/cloudrec/collectors`
+   in the server container. For a standalone installation, set `COLLECTOR_PACKAGE_URL`
+   to the HTTPS URL of your matching package and run the following commands.
 
 ```shell
-curl -L -o deploy_cloudrec.tar.gz http://cloud-rec.oss-cn-hangzhou.aliyuncs.com/deploy_cloudrec.tar.gz && tar -xzf deploy_cloudrec.tar.gz && cd deploy_cloudrec && nohup ./cloudrec_collector --serverUrl "http://localhost:8080" --accessToken "accessToken" > logs/task.log 2>&1 < /dev/null &
+curl -fL -o deploy_cloudrec.tar.gz "${COLLECTOR_PACKAGE_URL}"
+tar -xzf deploy_cloudrec.tar.gz
+cd deploy_cloudrec
 ```
 
 
@@ -83,10 +88,10 @@ RunOnlyOnce: false
 AccessToken: "change your access token"
 ```
 
-Start after modifying configuration
+Keep the enrollment token and the private [collector state directory](../../../collector/README.md#collector-enrollment-and-restarts) across restarts. Start the collector after saving the configuration.
 
 ```shell
-nohup ./cloudrec_collector --accessToken "${access token here}" > logs/task.log 2>&1 < /dev/null &
+nohup ./cloudrec_collector > logs/task.log 2>&1 < /dev/null &
 ```
 
 ## Next Reading

@@ -56,8 +56,8 @@ public class AccountScanJob {
             .expireAfterWrite(1, TimeUnit.HOURS)
             .build();
 
-    public void scanByCloudAccountId(String cloudAccountId) {
-        CloudAccountPO cloudAccountPO = cloudAccountMapper.findByCloudAccountId(cloudAccountId);
+    public void scanByCloudAccountId(String cloudAccountId, String platform) {
+        CloudAccountPO cloudAccountPO = cloudAccountMapper.findOne(cloudAccountId, platform);
         if (cloudAccountPO == null) {
             return;
         }

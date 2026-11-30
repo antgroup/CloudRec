@@ -17,41 +17,26 @@
 package com.alipay.application.service.system.utils;
 
 import com.alipay.application.share.vo.ApiResponse;
-import com.alipay.dao.mapper.OpenApiAuthMapper;
-import com.alipay.dao.po.OpenApiAuthPO;
 import jakarta.servlet.http.HttpServletRequest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
-import org.mockito.Mock;
-import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.mock.web.MockHttpServletRequest;
 
 import java.lang.reflect.Method;
-import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.Mockito.*;
 
 /**
  * Unit tests for DigestSignUtils class
  * Tests cover authentication, signature generation, parameter validation, and security features
  */
-@ExtendWith(MockitoExtension.class)
 class DigestSignUtilsTest {
 
-    @Mock
-    private OpenApiAuthMapper openApiAuthMapper;
-
-    @InjectMocks
-    private DigestSignUtils digestSignUtils;
-
+    private final DigestSignUtils digestSignUtils = new DigestSignUtils();
     private MockHttpServletRequest mockRequest;
-    private OpenApiAuthPO mockOpenApiAuthPO;
 
     private static final String TEST_ACCESS_KEY = "test-access-key-12345";
     private static final String TEST_SECRET_KEY = "test-secret-key-67890";
@@ -64,9 +49,7 @@ class DigestSignUtilsTest {
     @BeforeEach
     void setUp() {
         mockRequest = new MockHttpServletRequest();
-        mockOpenApiAuthPO = new OpenApiAuthPO();
-        mockOpenApiAuthPO.setAccessKey(TEST_ACCESS_KEY);
-        mockOpenApiAuthPO.setSecretKey(TEST_SECRET_KEY);
+        mockRequest.addHeader("version", "V2");
     }
 
     /**
@@ -93,15 +76,12 @@ class DigestSignUtilsTest {
 
         mockRequest.addHeader("sign", validSign);
 
-        when(openApiAuthMapper.findByAccessKey(TEST_ACCESS_KEY)).thenReturn(mockOpenApiAuthPO);
-
         // Act
-        ApiResponse<String> result = digestSignUtils.isAuth(mockRequest);
+        ApiResponse<String> result = digestSignUtils.isAuth(mockRequest, TEST_SECRET_KEY);
 
         // Assert
         assertEquals(ApiResponse.SUCCESS_CODE, result.getCode());
         assertEquals("success", result.getMsg());
-        verify(openApiAuthMapper).findByAccessKey(TEST_ACCESS_KEY);
     }
 
     /**
@@ -114,12 +94,11 @@ class DigestSignUtilsTest {
         mockRequest.addHeader("sign", "some-sign");
 
         // Act
-        ApiResponse<String> result = digestSignUtils.isAuth(mockRequest);
+        ApiResponse<String> result = digestSignUtils.isAuth(mockRequest, TEST_SECRET_KEY);
 
         // Assert
         assertEquals(ApiResponse.ACCESS_DENIED, result.getCode());
         assertEquals("Authentication failed", result.getMsg());
-        verifyNoInteractions(openApiAuthMapper);
     }
 
     /**
@@ -132,12 +111,11 @@ class DigestSignUtilsTest {
         mockRequest.addHeader("sign", "some-sign");
 
         // Act
-        ApiResponse<String> result = digestSignUtils.isAuth(mockRequest);
+        ApiResponse<String> result = digestSignUtils.isAuth(mockRequest, TEST_SECRET_KEY);
 
         // Assert
         assertEquals(ApiResponse.ACCESS_DENIED, result.getCode());
         assertEquals("Authentication failed", result.getMsg());
-        verifyNoInteractions(openApiAuthMapper);
     }
 
     /**
@@ -150,12 +128,11 @@ class DigestSignUtilsTest {
         mockRequest.addHeader("timestamp", TEST_TIMESTAMP);
 
         // Act
-        ApiResponse<String> result = digestSignUtils.isAuth(mockRequest);
+        ApiResponse<String> result = digestSignUtils.isAuth(mockRequest, TEST_SECRET_KEY);
 
         // Assert
         assertEquals(ApiResponse.ACCESS_DENIED, result.getCode());
         assertEquals("Authentication failed", result.getMsg());
-        verifyNoInteractions(openApiAuthMapper);
     }
 
     /**
@@ -169,33 +146,16 @@ class DigestSignUtilsTest {
         mockRequest.addHeader("sign", "some-sign");
 
         // Act
-        ApiResponse<String> result = digestSignUtils.isAuth(mockRequest);
+        ApiResponse<String> result = digestSignUtils.isAuth(mockRequest, TEST_SECRET_KEY);
 
         // Assert
         assertEquals(ApiResponse.ACCESS_DENIED, result.getCode());
         assertEquals("Authentication failed", result.getMsg());
-        verifyNoInteractions(openApiAuthMapper);
     }
 
-    /**
-     * Test authentication failure with non-existent access key
-     */
     @Test
-    void testIsAuth_NonExistentAccessKey() {
-        // Arrange
-        mockRequest.addHeader("access-key", "non-existent-key");
-        mockRequest.addHeader("timestamp", TEST_TIMESTAMP);
-        mockRequest.addHeader("sign", "some-sign");
-
-        when(openApiAuthMapper.findByAccessKey("non-existent-key")).thenReturn(null);
-
-        // Act
-        ApiResponse<String> result = digestSignUtils.isAuth(mockRequest);
-
-        // Assert
-        assertEquals(ApiResponse.ACCESS_DENIED, result.getCode());
-        assertEquals("Authentication failed", result.getMsg());
-        verify(openApiAuthMapper).findByAccessKey("non-existent-key");
+    void rejectsMissingSecret() {
+        assertEquals(ApiResponse.ACCESS_DENIED, digestSignUtils.isAuth(mockRequest, null).getCode());
     }
 
     /**
@@ -208,15 +168,12 @@ class DigestSignUtilsTest {
         mockRequest.addHeader("timestamp", TEST_TIMESTAMP);
         mockRequest.addHeader("sign", "invalid-signature");
 
-        when(openApiAuthMapper.findByAccessKey(TEST_ACCESS_KEY)).thenReturn(mockOpenApiAuthPO);
-
         // Act
-        ApiResponse<String> result = digestSignUtils.isAuth(mockRequest);
+        ApiResponse<String> result = digestSignUtils.isAuth(mockRequest, TEST_SECRET_KEY);
 
         // Assert
         assertEquals(ApiResponse.ACCESS_DENIED, result.getCode());
         assertEquals("Authentication failed", result.getMsg());
-        verify(openApiAuthMapper).findByAccessKey(TEST_ACCESS_KEY);
     }
 
     /**
@@ -243,10 +200,8 @@ class DigestSignUtilsTest {
 
         mockRequest.addHeader("sign", validSign);
 
-        when(openApiAuthMapper.findByAccessKey(TEST_ACCESS_KEY)).thenReturn(mockOpenApiAuthPO);
-
         // Act
-        ApiResponse<String> result = digestSignUtils.isAuth(mockRequest);
+        ApiResponse<String> result = digestSignUtils.isAuth(mockRequest, TEST_SECRET_KEY);
 
         // Assert
         assertEquals(ApiResponse.SUCCESS_CODE, result.getCode());
@@ -267,57 +222,11 @@ class DigestSignUtilsTest {
         String validSign = generateTestSignature(TEST_ACCESS_KEY, TEST_TIMESTAMP, TEST_SECRET_KEY);
         mockRequest.addHeader("sign", validSign);
 
-        when(openApiAuthMapper.findByAccessKey(TEST_ACCESS_KEY)).thenReturn(mockOpenApiAuthPO);
-
         // Act
-        ApiResponse<String> result = digestSignUtils.isAuth(mockRequest);
+        ApiResponse<String> result = digestSignUtils.isAuth(mockRequest, TEST_SECRET_KEY);
 
         // Assert
         assertEquals(ApiResponse.SUCCESS_CODE, result.getCode()); // Should succeed as oversized params are filtered out
-    }
-
-    /**
-     * Test generateKey method with valid input
-     */
-    @Test
-    void testGenerateKey_ValidInput() throws NoSuchAlgorithmException {
-        // Arrange
-        String input = "test-input";
-
-        // Act
-        String result = DigestSignUtils.generateKey(input);
-
-        // Assert
-        assertNotNull(result);
-        assertEquals(32, result.length()); // MD5 produces 32-character hex string
-        assertTrue(result.matches("[a-f0-9]+")); // Should be lowercase hexadecimal
-    }
-
-    /**
-     * Test generateKey method with empty input
-     */
-    @Test
-    void testGenerateKey_EmptyInput() throws NoSuchAlgorithmException {
-        // Arrange
-        String input = "";
-
-        // Act
-        String result = DigestSignUtils.generateKey(input);
-
-        // Assert
-        assertNotNull(result);
-        assertEquals(32, result.length());
-    }
-
-    /**
-     * Test generateKey method with null input
-     */
-    @Test
-    void testGenerateKey_NullInput() {
-        // Act & Assert
-        assertThrows(NullPointerException.class, () -> {
-            DigestSignUtils.generateKey(null);
-        });
     }
 
     /**

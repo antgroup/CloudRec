@@ -34,7 +34,7 @@ public interface SaveResourceService {
             throws IOException, InterruptedException;
 
 
-    void acceptResourceData(DataPushRequest dataPushRequest) throws InterruptedException;
+    void acceptResourceData(DataPushRequest.Data dataPushRequest) throws InterruptedException;
 
 
     void refreshResourceUpdateTime(String cloudAccountId);

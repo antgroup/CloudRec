@@ -27,6 +27,8 @@ import java.util.Date;
 public class UserPO {
     private Long id;
 
+    private Long sessionVersion;
+
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss", timezone = "GMT+8")
     private Date gmtCreate;
 

@@ -37,6 +37,17 @@ public interface CloudAccountMapper {
 
     List<CloudAccountPO> findNotRunningAccount(@Param("platform") String platform, @Param("sites") List<String> sites);
 
+    CloudAccountPO lockEligibleTaskAccount(@Param("account") String account, @Param("platform") String platform,
+                                          @Param("sites") List<String> sites);
+
+    int setCollectionState(@Param("id") Long id, @Param("state") String state,
+                           @Param("scanTime") java.util.Date scanTime);
+
+    int resetExpiredCollections();
+
+    int releaseOwnedCollection(@Param("account") String account, @Param("platform") String platform,
+                               @Param("recordId") Long recordId, @Param("device") String device);
+
     CloudAccountPO findByCloudAccountId(String cloudAccountId);
 
     CloudAccountPO findOne(@Param("cloudAccountId") String cloudAccountId, @Param("platform") String platform);

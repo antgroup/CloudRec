@@ -71,6 +71,14 @@ AttentionErrorTexts: [ "NoPermission", "NotAuthorized", "NotApplicable",
                        "Forbidden.RAM", "Forbidden", "Throttling.User", "Throttling", "InvalidAccessKeyId.NotFound", "ServiceUnavailable", "Forbidden" ]
 ```
 
+### Collector enrollment and restarts
+
+An administrator generates one AccessToken per collector installation in the collector management page. Start each installation within 24 hours of issuance. Platform workers in a single installation share the token and device identity. Each replica needs its own token and private state directory.
+
+Set `CLOUDREC_COLLECTOR_STATE_DIR` to a persistent directory owned by the collector account (mode `0700` on Unix). By default the collector uses `cloudrec/collector` under the operating system’s user configuration directory. The first start needs write access to create a private device key. Preserve that key, the configured server URL, and the token across restarts. For read-only containers, mount a private state volume. If state is lost or you need to rotate credentials, exit the old collector from the management page and enroll again with a fresh token. Use HTTPS when the collector communicates with a remote server.
+
+Existing deployments should follow the [server authorization upgrade guide](../docs/server-auth-upgrade.md).
+
 ### Deployment Instructions
 1. Ensure Go environment is installed
 2. Configure authentication information for corresponding cloud platforms

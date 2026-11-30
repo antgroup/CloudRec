@@ -145,30 +145,33 @@
     </set>
     where id = #{id,jdbcType=BIGINT}
   </update>
-  <update id="updateStatus">
-      update collector_task
-      set status = #{status,jdbcType=VARCHAR},lock_time = NOW()
-      where id IN
-      <foreach collection="idList" item="id" open="(" separator="," close=")">
-          #{id,jdbcType=BIGINT}
-      </foreach>
-  </update>
-
-  <select id="findList" resultMap="BaseResultMap">
-      SELECT
-      <include refid="Base_Column_List"/>
-      ,
-      <include refid="Blob_Column_List"/>
+  <sql id="claimable">
+      (status = 'waiting'
+       OR (status = 'locked' AND lock_time &lt; NOW() - INTERVAL 60 SECOND)
+       OR (status = 'running' AND lock_time &lt; NOW() - INTERVAL 120 MINUTE))
+  </sql>
+  <select id="findClaimable" resultMap="BaseResultMap">
+      SELECT <include refid="Base_Column_List"/>
       FROM collector_task
-      WHERE platform = #{platform,jdbcType=VARCHAR}
-      AND status
-      IN
-      <foreach collection="statusList" item="status" open="(" separator="," close=")">
-          #{status,jdbcType=VARCHAR}
-      </foreach>
-      ORDER BY id ASC
-      LIMIT #{limit,jdbcType=BIGINT}
+      WHERE platform = #{platform} AND <include refid="claimable"/>
+      AND EXISTS (SELECT 1 FROM cloud_account a WHERE a.cloud_account_id = collector_task.cloud_account_id
+          AND a.platform = collector_task.platform AND a.account_status = 'valid'
+          <if test="sites != null and sites.size > 0">
+              AND a.site IN <foreach collection="sites" item="s" open="(" separator="," close=")">#{s}</foreach>
+          </if>)
+      ORDER BY id LIMIT #{limit}
   </select>
+  <update id="claim">
+      UPDATE collector_task SET registry_value = #{device}, status = 'locked', lock_time = NOW()
+      WHERE id = #{task.id} AND status = #{task.status}
+        AND registry_value &lt;=> #{task.registryValue} AND lock_time &lt;=> #{task.lockTime}
+        AND <include refid="claimable"/>
+  </update>
+  <update id="startOwnedTask">
+      UPDATE collector_task SET status = 'running', lock_time = NOW()
+      WHERE id = #{id} AND status = 'locked' AND platform = #{platform} AND registry_value = #{device}
+        AND lock_time >= NOW() - INTERVAL 60 SECOND
+  </update>
   <select id="findByIds" resultMap="ResultMapWithBLOBs">
       select
       <include refid="Base_Column_List"/>
@@ -179,7 +182,13 @@
       <foreach collection="idList" item="id" open="(" separator="," close=")">
           #{id,jdbcType=BIGINT}
       </foreach>
+      ORDER BY cloud_account_id, id
   </select>
+  <update id="completeOwnedTask">
+      UPDATE collector_task SET status = 'done', lock_time = NOW()
+      WHERE id = #{id} AND cloud_account_id = #{account} AND platform = #{platform}
+        AND registry_value = #{device} AND status = 'running' AND lock_time >= NOW() - INTERVAL 120 MINUTE
+  </update>
   <select id="findListByCloudAccount" resultMap="BaseResultMap">
       SELECT
       <include refid="Base_Column_List"/>

@@ -33,7 +33,7 @@ public class DelResourceServiceImpl implements DelResourceService {
      * @return 删除的资源数量
      */
     @Override
-    public int preDeleteByCloudAccountId(String cloudAccountId) {
+    public int preDeleteByCloudAccountId(String cloudAccountId, String platform) {
         int totalUpdated = 0;
         final int size = 1000;
         Long scrollId = 0L;
@@ -41,6 +41,7 @@ public class DelResourceServiceImpl implements DelResourceService {
         while (true) {
             IQueryResourceDTO request = IQueryResourceDTO.builder()
                     .cloudAccountId(cloudAccountId)
+                    .platform(platform)
                     .scrollId(scrollId)
                     .size(size)
                     .build();

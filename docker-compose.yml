@@ -1,3 +1,5 @@
+version: "3"
+
 services:
   cloud-rec:
     build:
@@ -8,6 +10,9 @@ services:
     environment:
       JAVA_OPTS: -Dspring.profiles.active=opensource
       DB_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      CLOUDREC_COLLECTOR_STATE_DIR: /var/lib/cloudrec/collector/identity
+    volumes:
+      - "collector-state:/var/lib/cloudrec/collector"
     depends_on:
       - mysql-local
 
@@ -25,3 +30,4 @@ services:
       - "3306:3306"
 volumes:
   db-data: {}
+  collector-state: {}

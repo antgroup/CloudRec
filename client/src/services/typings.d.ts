@@ -206,7 +206,6 @@ declare namespace API {
     status?: string;
     agentName?: string;
     platform?: string;
-    onceToken?: string;
     ruleNameList?: Array<string>;
   }
 

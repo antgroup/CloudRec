@@ -19,15 +19,13 @@ package com.alipay.api.config.filter.annotation.aop;
 import com.alipay.application.service.system.domain.Tenant;
 import com.alipay.application.service.system.domain.User;
 import com.alipay.application.service.system.domain.repo.TenantRepository;
-import com.alipay.application.service.system.domain.repo.UserRepository;
-import com.alipay.application.service.system.utils.TokenUtil;
+import com.alipay.application.service.system.utils.PortalSessionService;
 import com.alipay.common.constant.TenantConstants;
 import com.alipay.common.exception.UserNoLoginException;
 import com.alipay.dao.context.UserInfoContext;
 import com.alipay.dao.context.UserInfoDTO;
 import jakarta.annotation.Resource;
 import jakarta.servlet.http.HttpServletRequest;
-import org.apache.commons.lang3.StringUtils;
 import org.aspectj.lang.annotation.After;
 import org.aspectj.lang.annotation.Aspect;
 import org.aspectj.lang.annotation.Before;
@@ -47,7 +45,7 @@ import org.springframework.web.context.request.ServletRequestAttributes;
 public class AuthenticateTokenAspect {
 
     @Resource
-    private UserRepository userRepository;
+    private PortalSessionService sessions;
 
     @Resource
     private TenantRepository tenantRepository;
@@ -57,20 +55,7 @@ public class AuthenticateTokenAspect {
     public void authenticate(AuthenticateToken authenticateToken) {
         try {
             HttpServletRequest request = ((ServletRequestAttributes) RequestContextHolder.currentRequestAttributes()).getRequest();
-            String token = request.getHeader(authenticateToken.value());
-            if (StringUtils.isBlank(token)) {
-                throw new UserNoLoginException("Token is blank");
-            }
-            User user = TokenUtil.parseToken(token);
-            if (user == null) {
-                throw new UserNoLoginException("Certificate expired, please login again");
-            }
-
-            user = userRepository.find(user.getUserId());
-            if (user == null) {
-                throw new UserNoLoginException("User not exist");
-            }
-
+            User user = sessions.authenticate(request, authenticateToken.value());
             if (user.getTenantId() == null) {
                 throw new UserNoLoginException("No tenant selected yet");
             }

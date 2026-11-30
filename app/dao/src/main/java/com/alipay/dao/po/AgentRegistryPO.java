@@ -52,4 +52,7 @@ public class AgentRegistryPO {
 
     private String healthStatus;
 
+    /** Display-only projection populated by the inventory query. */
+    private String username;
+
 }

@@ -53,6 +53,7 @@ public class AgentController {
     /**
      * Get collector list
      */
+    @AdminPermissionLimit
     @PostMapping("/agentList")
     public ApiResponse<ListVO<AgentRegistryVO>> queryAgentList(@Validated @RequestBody QueryAgentListRequest request,
                                                                BindingResult error) {
@@ -81,8 +82,8 @@ public class AgentController {
      */
     @AdminPermissionLimit
     @PostMapping("/exitAgent")
-    public ApiResponse<String> exitAgent(ExitAgentRequest request) {
-        agentService.exitAgent(request.getOnceToken());
+    public ApiResponse<String> exitAgent(@Validated ExitAgentRequest request) {
+        agentService.exitAgent(request.getId());
         return ApiResponse.SUCCESS;
     }
 }

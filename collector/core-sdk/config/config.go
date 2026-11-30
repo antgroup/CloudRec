@@ -16,9 +16,8 @@
 package config
 
 import (
-	"github.com/core-sdk/log"
 	"fmt"
-	"github.com/fsnotify/fsnotify"
+	"github.com/core-sdk/log"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 	"os"
@@ -26,11 +25,12 @@ import (
 
 // LoadConfig load config file
 func LoadConfig() (error, Options) {
-	viper.SetConfigName("config") // name of config file (without extension)
-	viper.SetConfigType("yaml")   // REQUIRED if the config file does not have the extension in the name
-	viper.AddConfigPath(".")      // optionally look for config in the working directory
-	err := viper.ReadInConfig()   // Find and read the config file
-	if err = viper.ReadInConfig(); err != nil {
+	// Platform workers initialize concurrently and keep their own configuration snapshot.
+	reader := viper.New()
+	reader.SetConfigName("config")
+	reader.SetConfigType("yaml")
+	reader.AddConfigPath(".")
+	if err := reader.ReadInConfig(); err != nil {
 		if _, ok := err.(viper.ConfigFileNotFoundError); ok {
 			log.GetWLogger().Warn(fmt.Sprintf("config file not found %s", err.Error()))
 		} else {
@@ -46,16 +46,8 @@ func LoadConfig() (error, Options) {
 		Cron:        defaultCron,
 		ServerUrl:   defaultServerUrl,
 	}
-	viper.WatchConfig()
-	viper.OnConfigChange(func(e fsnotify.Event) {
-		err := viper.Unmarshal(&opt)
-		if err != nil {
-			panic(fmt.Errorf("config file changed but find err:%v", err))
-		}
-	})
-
-	if err1 := viper.Unmarshal(&opt); err1 != nil {
-		panic(fmt.Errorf("unmarshal data to Conf failed,err:%v", err))
+	if err := reader.Unmarshal(&opt); err != nil {
+		return fmt.Errorf("read collector configuration: %w", err), Options{}
 	}
 
 	// ==================  accessToken Supports reading from the command line, with the highest priority ==================
@@ -66,7 +58,6 @@ func LoadConfig() (error, Options) {
 		Short: "An example app with Cobra",
 		Run: func(cmd *cobra.Command, args []string) {
 			if accessToken != "" {
-				log.GetWLogger().Info(fmt.Sprintf("read arguments [accessToken]:[%s] from the command line", accessToken))
 				opt.AccessToken = accessToken
 			}
 			if serverUrl != "" {

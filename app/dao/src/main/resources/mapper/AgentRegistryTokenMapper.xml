@@ -6,6 +6,7 @@
         <result column="gmt_create" jdbcType="TIMESTAMP" property="gmtCreate"/>
         <result column="gmt_modified" jdbcType="TIMESTAMP" property="gmtModified"/>
         <result column="once_token" jdbcType="VARCHAR" property="onceToken"/>
+        <result column="device_id" jdbcType="VARCHAR" property="deviceId"/>
         <result column="used" jdbcType="INTEGER" property="used"/>
         <result column="once_token_create_time" jdbcType="TIMESTAMP" property="onceTokenCreateTime"/>
         <result column="agent_registry_id" jdbcType="BIGINT" property="agentRegistryId"/>
@@ -14,7 +15,7 @@
     </resultMap>
     <sql id="Base_Column_List">
         id
-        , gmt_create, gmt_modified, once_token, used, once_token_create_time,
+        , gmt_create, gmt_modified, once_token, device_id, used, once_token_create_time,
     agent_registry_id, user_id, once_token_expire_time
     </sql>
     <select id="selectByPrimaryKey" parameterType="java.lang.Long" resultMap="BaseResultMap">
@@ -92,6 +93,7 @@
     <update id="updateByPrimaryKeySelective" parameterType="com.alipay.dao.po.AgentRegistryTokenPO">
         update agent_registry_token
         <set>
+            <if test="deviceId != null">device_id = #{deviceId},</if>
             <if test="gmtCreate != null">
                 gmt_create = #{gmtCreate,jdbcType=TIMESTAMP},
             </if>
@@ -120,11 +122,11 @@
         where id = #{id,jdbcType=BIGINT}
     </update>
 
-    <select id="findNotUsedToken" resultMap="BaseResultMap">
+    <select id="lockByToken" resultMap="BaseResultMap">
         SELECT
         <include refid="Base_Column_List"/>
         FROM agent_registry_token
-        WHERE used = 0 and user_id = #{userId,jdbcType=VARCHAR} LIMIT 1
+        WHERE once_token = #{token,jdbcType=VARCHAR} LIMIT 1 FOR UPDATE
     </select>
     <select id="findOne" resultMap="BaseResultMap">
         SELECT

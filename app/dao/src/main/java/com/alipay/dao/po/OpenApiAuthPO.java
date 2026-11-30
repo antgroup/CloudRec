@@ -17,6 +17,7 @@
 package com.alipay.dao.po;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 
 import java.util.Date;
 
@@ -30,6 +31,8 @@ public class OpenApiAuthPO {
     private Date gmtModified;
 
     private String userId;
+
+    private Long ownerUid;
 
     private String accessKey;
 
@@ -67,6 +70,15 @@ public class OpenApiAuthPO {
 
     public void setUserId(String userId) {
         this.userId = userId;
+    }
+
+    @JsonIgnore
+    public Long getOwnerUid() {
+        return ownerUid;
+    }
+
+    public void setOwnerUid(Long ownerUid) {
+        this.ownerUid = ownerUid;
     }
 
     public String getAccessKey() {

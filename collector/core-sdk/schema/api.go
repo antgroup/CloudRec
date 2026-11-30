@@ -153,6 +153,7 @@ func (c *Client) ListCollectorTask(registryValue string) (taskResp []TaskResp, e
 	req := &AccountParam{
 		Platform:      c.Platform,
 		RegistryValue: registryValue,
+		Sites:         c.Sites,
 	}
 
 	param, err := json.Marshal(req)
@@ -188,12 +189,13 @@ func (c *Client) ListCollectorTask(registryValue string) (taskResp []TaskResp, e
 }
 
 // SendRunningFinishSignal Send the signal indicating the end of operation
-func (c *Client) SendRunningFinishSignal(cloudAccountId string, taskId int64) (err error) {
+func (c *Client) SendRunningFinishSignal(cloudAccountId string, taskId int64, recordID int64) (err error) {
 	t := time.NewTimer(time.Second * 10)
 	defer t.Stop()
 	paramMap := make(map[string]interface{}, 1)
 	paramMap["cloudAccountId"] = cloudAccountId
 	paramMap["taskId"] = taskId
+	paramMap["collectRecordId"] = recordID
 	param, err := json.Marshal(paramMap)
 	if err != nil {
 		return
@@ -204,8 +206,10 @@ func (c *Client) SendRunningFinishSignal(cloudAccountId string, taskId int64) (e
 		resp, err := c.postWithPersistentToken("/api/agent/acceptRunningFinishSignal", string(param), c.PersistentToken)
 
 		if err == nil {
-			defer resp.Body.Close()
-			return nil
+			err = checkCollectorAcknowledgement(resp)
+			if err == nil {
+				return nil
+			}
 		}
 
 		log.GetWLogger().Error(fmt.Sprintf("runningFinishSignal error (attempt %d/%d): %s", i+1, maxRetries, err.Error()))
@@ -216,6 +220,22 @@ func (c *Client) SendRunningFinishSignal(cloudAccountId string, taskId int64) (e
 	}
 
 	return fmt.Errorf("failed after %d attempts", maxRetries)
+}
+
+// The server uses both HTTP status and ApiResponse.code for rejected writes.
+func checkCollectorAcknowledgement(resp *http.Response) error {
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("collector request rejected: HTTP %d", resp.StatusCode)
+	}
+	var ack res
+	if err := json.NewDecoder(resp.Body).Decode(&ack); err != nil {
+		return err
+	}
+	if ack.Code != constant.SuccessCode {
+		return fmt.Errorf("collector request rejected: code %d", ack.Code)
+	}
+	return nil
 }
 
 // postWithOnceToken
@@ -250,6 +270,7 @@ func (c *Client) SendResource(cloudAccount CloudAccount, resource Resource, reso
 	dataPushRequest := DataPushRequest{
 		Platform:             c.Platform,
 		Version:              version,
+		CollectRecordID:      cloudAccount.CollectRecordId,
 		CloudAccountId:       cloudAccount.CloudAccountId,
 		PlatformName:         constant.GetPlatformName(c.Platform),
 		ResourceType:         resource.ResourceType,
@@ -277,21 +298,8 @@ func (c *Client) SendResource(cloudAccount CloudAccount, resource Resource, reso
 		errMsg := fmt.Sprintf("sendResource error: %s", err.Error())
 		return fmt.Errorf(errMsg)
 	}
-	defer func(Body io.ReadCloser) {
-		closeErr := Body.Close()
-		if closeErr != nil {
-			log.GetWLogger().Error(closeErr.Error())
-		}
-	}(resp.Body)
-
-	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("server returned non-OK status: %s", resp.Status)
-	}
-
-	_, err = ioutil.ReadAll(resp.Body)
-	if err != nil {
-		errMsg := fmt.Sprintf("Error reading response body: %s", err.Error())
-		return fmt.Errorf(errMsg)
+	if err := checkCollectorAcknowledgement(resp); err != nil {
+		return err
 	}
 
 	log.GetWLogger().Info(fmt.Sprintf("CloudAccountId %s Submit %d %s resource data to the server %s successfully", cloudAccount.CloudAccountId, len(resourceInstanceList), resource.ResourceType, c.ServerUrl))
@@ -314,8 +322,10 @@ func (c *Client) SendRunningStartSignal(info CollectRecordInfo) (err error) {
 		resp, err := c.postWithPersistentToken("/api/agent/acceptRunningStartSignal", string(param), c.PersistentToken)
 
 		if err == nil {
-			defer resp.Body.Close()
-			return nil
+			err = checkCollectorAcknowledgement(resp)
+			if err == nil {
+				return nil
+			}
 		}
 
 		log.GetWLogger().Error(fmt.Sprintf("runningStartSignal error (attempt %d/%d): %s", i+1, maxRetries, err.Error()))

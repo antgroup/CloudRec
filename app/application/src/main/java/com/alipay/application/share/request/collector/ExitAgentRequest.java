@@ -30,5 +30,12 @@ import lombok.Setter;
 @Setter
 public class ExitAgentRequest {
 
-    private String onceToken;
+    @jakarta.validation.constraints.NotNull
+    @jakarta.validation.constraints.Positive
+    private Long id;
+
+    /** Legacy frontends post the numeric inventory handle under this form parameter. */
+    public void setOnceToken(Long registryId) {
+        this.id = registryId;
+    }
 }

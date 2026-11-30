@@ -236,7 +236,7 @@ func (p *Platform) handleAccount(ctx context.Context, account CloudAccount, para
 
 	if param.registered && !p.assessCollectionChecker(ctx, accountParam) {
 		log.CtxLogger(ctx).Info("Skipping collection - AssessCollectionTrigger returned false")
-		e := p.client.SendRunningFinishSignal(account.CloudAccountId, account.TaskId)
+		e := p.client.SendRunningFinishSignal(account.CloudAccountId, account.TaskId, account.CollectRecordId)
 		if e != nil {
 			log.CtxLogger(ctx).Warn(fmt.Sprintf("Code:[%s] SendRunningFinishSignal error %s", CollectorError, e))
 		}
@@ -264,7 +264,7 @@ func (p *Platform) handleAccount(ctx context.Context, account CloudAccount, para
 	// send account running finish signal
 	if param.registered {
 		log.CtxLogger(ctx).Info("Send running finish signal success")
-		e := p.client.SendRunningFinishSignal(account.CloudAccountId, account.TaskId)
+		e := p.client.SendRunningFinishSignal(account.CloudAccountId, account.TaskId, account.CollectRecordId)
 		if e != nil {
 			log.CtxLogger(ctx).Warn(fmt.Sprintf("Code:[%s] SendRunningFinishSignal err %s", CollectorError, e))
 		}
@@ -295,6 +295,8 @@ func (p *Platform) assessCollectionChecker(ctx context.Context, accountParam Clo
 		resp.CollectRecordId = accountParam.CollectRecordInfo.CollectRecordId
 	}
 
+	resp.CloudAccountId = accountParam.CloudAccountId
+	resp.Platform = accountParam.Platform
 	err := p.client.SendRunningStartSignal(resp)
 	if err != nil {
 		log.CtxLogger(ctx).Warn(fmt.Sprintf("Code:[%s] SendRunningStartSignal err %s", CollectorError, err))

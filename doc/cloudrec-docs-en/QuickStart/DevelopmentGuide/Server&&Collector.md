@@ -7,12 +7,13 @@
 + <font style="color:rgb(51, 51, 51);">node </font><font style="color:#000000;">v16.20.1 +</font>
 
 ## Pre-dependency
-+ Deploy OPA (open agent policy) service
++ Start Open Policy Agent (OPA) with an empty environment to keep application credentials private to the server process.
 
 ```shell
 curl -L -o opa https://cloud-rec.oss-cn-hangzhou.aliyuncs.com/opa_darwin_arm64_static
 
-opa run --server --log-level debug
+chmod +x ./opa
+env -i ./opa run --server --log-level debug
 ```
 
 ## Create the Server database

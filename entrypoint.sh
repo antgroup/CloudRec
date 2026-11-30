@@ -2,7 +2,7 @@
 
 opa_start() {
     chmod +x ./opa
-    nohup ./opa run --server --log-level info > /cloudrec/logs/opa.log 2>&1 &
+    nohup env -i ./opa run --server --log-level info > /cloudrec/logs/opa.log 2>&1 &
 }
 
 server_start() {

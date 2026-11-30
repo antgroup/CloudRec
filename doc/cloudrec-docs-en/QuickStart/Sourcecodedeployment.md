@@ -31,11 +31,11 @@ source ~/.bashrc
 curl -L -o opa http://cloud-rec.oss-cn-hangzhou.aliyuncs.com/opa_linux_amd64_static
 ```
 
-3. start opa
+3. Start OPA with an empty environment to keep application credentials private to the server process.
 
 ```shell
-chomd +x opa
-nohup ./opa run --server --log-level error > opa.log 2>&1 &
+chmod +x ./opa
+nohup env -i ./opa run --server --log-level error > opa.log 2>&1 &
 ```
 
 4. create an RDS,oceanbase or mysql, keep the link address, user name, password and other link information, and

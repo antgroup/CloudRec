@@ -11,6 +11,16 @@ If you accidentally share a real cloud credential in an issue, pull request,
 chat, log, or local test artifact, rotate or delete that credential immediately.
 Treat any credential that has left your own secret store as compromised.
 
+## Tenant isolation in the CloudRec server
+
+Tenants are an organizational feature of the self-hosted server. They let teams
+in one organization group members and cloud accounts. CloudRec does not enforce
+strict security isolation between tenants in the same instance.
+
+Manage user and integration permissions according to business needs.
+We recommend separate deployments for customers or business units that
+require strict isolation.
+
 ## Credential Handling
 
 CloudRec Lite should not require credentials to be saved in plaintext files.

@@ -19,7 +19,7 @@
   - Risk handling process is traceable, supporting multi-dimensional statistics and analysis.
 - Operations Management:
   - User Management: Supports multi-user system, fine-grained permission allocation, ensuring platform security.
-  - Tenant Management: Multi-tenant isolation, meeting enterprise-level multi-organization management needs.
+  - Tenant Management: Organize members and cloud accounts by tenant.
   - Collector Management: Supports registration, monitoring, and maintenance of collector nodes, ensuring stable data collection.
   - Subscription Management: Supports subscription and push of events such as risks and assets, improving information delivery timeliness.
   - Variable Management: Centralized management of platform variables, facilitating flexible configuration of rules and processes.

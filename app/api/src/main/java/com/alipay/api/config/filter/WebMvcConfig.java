@@ -64,8 +64,7 @@ public class WebMvcConfig implements WebMvcConfigurer {
                 .excludePathPatterns("/api/user/queryUserInfo")
                 .excludePathPatterns("/api/user/login")
                 .excludePathPatterns("/api/user/register")
-                .excludePathPatterns("/api/tenant/checkInviteCode")
-                .excludePathPatterns("/api/open/v1/**");
+                .excludePathPatterns("/api/tenant/checkInviteCode");
     }
 
     @Override

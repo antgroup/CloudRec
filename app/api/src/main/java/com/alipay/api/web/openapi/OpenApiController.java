@@ -69,6 +69,7 @@ import java.util.Objects;
  *@version 1.0
  *@create 2025/1/6 11:22
  */
+@OpenApi
 @RestController
 @RequestMapping("/api/open")
 public class OpenApiController {
@@ -94,7 +95,6 @@ public class OpenApiController {
      * @param queryScanResultDTO 查询条件
      * @return 扫描结果列表
      */
-    @OpenApi
     @PostMapping("/v1/queryScanResult")
     public ApiResponse<ListScrollPageVO<RuleScanResultVO>> queryScanResult(HttpServletRequest httpServletRequest, @RequestBody QueryScanResultDTO queryScanResultDTO) {
         return openApiService.queryScanResult(queryScanResultDTO);
@@ -106,7 +106,6 @@ public class OpenApiController {
      * @param req 查询条件
      * @return 资源列表
      */
-    @OpenApi
     @RequestMapping(value = "/v1/queryResourceList", method = RequestMethod.POST)
     public ApiResponse<ListScrollPageVO<ResourceInstanceVO>> queryResourceList(HttpServletRequest request, @Valid @RequestBody QueryResourceRequest req) {
         return openApiService.queryResourceList(req);
@@ -165,14 +164,12 @@ public class OpenApiController {
         return new ApiResponse<>(list);
     }
 
-    @OpenApi
     @PostMapping("/v1/createCollectTask")
     public ApiResponse<String> createCollectTask(@RequestBody CreateCollectTaskRequest request) {
         cloudAccountService.createCollectTask(request);
         return ApiResponse.SUCCESS;
     }
 
-    @OpenApi
     @PostMapping("/v1/saveCloudAccount")
     public ApiResponse<String> saveCloudAccount(HttpServletRequest httpServletRequest,
                                                 @Validated @RequestBody SaveCloudAccountRequest request, BindingResult result) {
@@ -204,7 +201,6 @@ public class OpenApiController {
         return cloudAccountService.saveCloudAccount(cloudAccountDTO);
     }
 
-    @OpenApi
     @GetMapping("/v1/queryAllTenantList")
     public ApiResponse<ListVO<TenantVO>> queryAllTenantList() {
         ListVO<TenantVO> listVO = tenantService.findAll();
@@ -214,7 +210,6 @@ public class OpenApiController {
     /**
      * Save tenant information
      */
-    @OpenApi
     @PostMapping("/v1/saveTenant")
     public ApiResponse<String> saveTenant(@Validated @RequestBody SaveTenantRequest req,
                                           BindingResult error) {
@@ -229,7 +224,6 @@ public class OpenApiController {
         return ApiResponse.SUCCESS;
     }
 
-    @OpenApi
     @PostMapping("/v1/saveWhitelistRule")
     public ApiResponse<EffectData> saveWhitelistRule(@RequestBody SaveWhitedRuleRequest request) throws IOException {
         if (!WhitedRuleTypeEnum.exist(request.getRuleType())) {

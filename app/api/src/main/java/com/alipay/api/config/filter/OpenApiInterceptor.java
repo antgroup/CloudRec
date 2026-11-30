@@ -27,8 +27,10 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.AsyncHandlerInterceptor;
 
+import java.lang.reflect.Method;
+
 /**
- * 拦截器，用于检测方法上是否有@OpenApi注解，如果有则放行
+ * 标记由 OpenApiAspect 验签的控制器或方法。
  */
 @Component
 public class OpenApiInterceptor implements AsyncHandlerInterceptor {
@@ -47,19 +49,14 @@ public class OpenApiInterceptor implements AsyncHandlerInterceptor {
             return true;
         }
 
-        // 检查处理器是否为HandlerMethod类型
         if (handler instanceof HandlerMethod handlerMethod) {
-            // 检查方法上是否有@OpenApi注解
-            if (handlerMethod.hasMethodAnnotation(OpenApi.class)) {
-                logger.debug("Detected @OpenApi annotation on method: {}", handlerMethod.getMethod().getName());
-                // 在请求属性中标记这是一个OpenApi请求
+            Method method = handlerMethod.getMethod();
+            // Match the declaring type and method checked by OpenApiAspect.
+            if (method.getDeclaringClass().isAnnotationPresent(OpenApi.class) || method.isAnnotationPresent(OpenApi.class)) {
+                logger.debug("Using OpenAPI authentication for {}", method.getName());
                 request.setAttribute(OPEN_API_REQUEST_ATTRIBUTE, Boolean.TRUE);
-                // 有@OpenApi注解的方法直接放行，认证由OpenApiAspect处理
-                return true;
             }
         }
-
-        // 没有@OpenApi注解的方法，交给下一个拦截器处理
         return true;
     }
 }

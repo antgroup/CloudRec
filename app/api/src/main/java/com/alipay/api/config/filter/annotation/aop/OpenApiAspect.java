@@ -50,7 +50,8 @@ public class OpenApiAspect {
     @Resource
     private UserRepository userRepository;
 
-    @Pointcut("@annotation(com.alipay.api.config.filter.annotation.aop.OpenApi)")
+    @Pointcut("@within(com.alipay.api.config.filter.annotation.aop.OpenApi) || " +
+            "@annotation(com.alipay.api.config.filter.annotation.aop.OpenApi)")
     public void openApiPointcut() {
     }
 

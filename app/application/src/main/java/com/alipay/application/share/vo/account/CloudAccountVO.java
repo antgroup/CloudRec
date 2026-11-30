@@ -150,7 +150,7 @@ public class CloudAccountVO {
             return null;
         }
         CloudAccountVO cloudAccountVO = new CloudAccountVO();
-        BeanUtils.copyProperties(cloudAccountPO, cloudAccountVO, "credentialMap");
+        BeanUtils.copyProperties(cloudAccountPO, cloudAccountVO, "credentialMap", "proxyConfig");
         cloudAccountVO.setEnableInverseSelection(cloudAccountPO.getEnableInverseSelection() == 1);
 
 

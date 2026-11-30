@@ -35,7 +35,7 @@ public interface ClearJob {
      * 云账号采集完成后，正式提交删除资源
      * @param cloudAccountId 云账号ID
      */
-    void commitDeleteResourceByCloudAccount(String cloudAccountId);
+    boolean commitDeleteResourceByCloudAccount(String cloudAccountId, String platform, Long recordId);
 
     /**
      * 缓存清理

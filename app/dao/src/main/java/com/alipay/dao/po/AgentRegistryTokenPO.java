@@ -32,6 +32,8 @@ public class AgentRegistryTokenPO {
 
     private String onceToken;
 
+    private String deviceId;
+
     private Integer used;
 
     private Date onceTokenCreateTime;

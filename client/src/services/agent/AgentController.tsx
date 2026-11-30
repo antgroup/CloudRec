@@ -39,7 +39,7 @@ export async function getOnceToken(
 export async function exitAgent(
   params: {
     /** id */
-    onceToken: string;
+    id: number;
   },
   options?: { [key: string]: any },
 ) {

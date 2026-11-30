@@ -26,7 +26,12 @@
         SELECT
         <include refid="Base_Column_List"/>
         FROM collector_record WHERE cloud_account_id = #{cloudAccountId,jdbcType=VARCHAR}
-        ORDER BY id DESC LIMIT 1
+        AND platform = #{platform} ORDER BY id DESC LIMIT 1
+    </select>
+    <select id="lockLatestForAccount" resultMap="BaseResultMap">
+        SELECT <include refid="Base_Column_List"/>
+        FROM collector_record WHERE cloud_account_id = #{cloudAccountId}
+        AND platform = #{platform} ORDER BY id DESC LIMIT 1 FOR UPDATE
     </select>
     <delete id="deleteByPrimaryKey" parameterType="java.lang.Long">
         delete

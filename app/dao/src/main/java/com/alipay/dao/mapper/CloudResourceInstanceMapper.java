@@ -58,7 +58,7 @@ public interface CloudResourceInstanceMapper {
     int preDeleteByIdList(@Param("idList") List<Long> idList, @Param("deleteAt") Date deleteAt);
 
     // 正式删除
-    int commitDeleteByCloudAccountId(@Param("cloudAccountId") String cloudAccountId, @Param("delNum") int delNum);
+    int commitDeleteByCloudAccountId(@Param("cloudAccountId") String cloudAccountId, @Param("platform") String platform, @Param("delNum") int delNum);
 
     int deleteByModified(@Param("cloudAccountId") String cloudAccountId, @Param("day") int day);
 
@@ -124,7 +124,7 @@ public interface CloudResourceInstanceMapper {
 
     int deleteByResourceType(@Param("platform") String platform, @Param("resourceType") String resourceType);
 
-    List<Long> findPreDeletedDataIdList(@Param("cloudAccountId") String cloudAccountId, @Param("delNum") int delNum);
+    List<Long> findPreDeletedDataIdList(@Param("cloudAccountId") String cloudAccountId, @Param("platform") String platform, @Param("delNum") int delNum);
 
     int refreshUpdateTime(@Param("gmtModified") Date gmtModified, @Param("cloudAccountId") String cloudAccountId);
 }

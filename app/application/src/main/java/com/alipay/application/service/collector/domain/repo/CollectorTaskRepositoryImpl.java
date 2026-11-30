@@ -14,12 +14,12 @@ import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.collections4.CollectionUtils;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
-import java.util.Date;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Collectors;
 
 /*
  *@title CollectorTaskRepositoryImpl
@@ -81,65 +81,25 @@ public class CollectorTaskRepositoryImpl implements CollectorTaskRepository {
 
 
     @Override
-    public List<TaskResp> lockTask(String regValue, String platform) {
-        List<CollectorTaskPO> list = findExecutableTaskByType(platform);
-
-        // 按 taskType 分组
-        Map<String, List<CollectorTaskPO>> taskMap = list.stream().collect(Collectors.groupingBy(CollectorTaskPO::getType));
+    @Transactional
+    public List<TaskResp> lockTask(String regValue, String platform, List<String> sites) {
+        Map<String, List<TaskResp.TaskParam>> claimed = new LinkedHashMap<>();
+        for (CollectorTaskPO task : collectorTaskMapper.findClaimable(platform, sites, 50)) {
+            if (collectorTaskMapper.claim(task, regValue) != 1) {
+                continue; // Another worker changed the lease since this candidate was selected.
+            }
+            TaskResp.TaskParam param = new TaskResp.TaskParam();
+            param.setTaskId(task.getId());
+            param.setCloudAccountId(task.getCloudAccountId());
+            claimed.computeIfAbsent(task.getType(), key -> new ArrayList<>()).add(param);
+        }
         List<TaskResp> result = new ArrayList<>();
-        for (Map.Entry<String, List<CollectorTaskPO>> entry : taskMap.entrySet()) {
-            TaskResp taskResp = new TaskResp();
-            taskResp.setTaskType(entry.getKey());
-
-            List<TaskResp.TaskParam> taskParams = new ArrayList<>();
-            for (CollectorTaskPO collectorTaskPO : entry.getValue()) {
-                TaskResp.TaskParam taskParam = new TaskResp.TaskParam();
-                taskParam.setTaskId(collectorTaskPO.getId());
-                taskParam.setCloudAccountId(collectorTaskPO.getCloudAccountId());
-                taskParams.add(taskParam);
-
-                collectorTaskPO.setRegistryValue(regValue);
-                collectorTaskMapper.updateByPrimaryKeySelective(collectorTaskPO);
-                collectorTaskPO.setStatus(TaskStatus.locked.name());
-                collectorTaskPO.setLockTime(new Date());
-                collectorTaskMapper.updateByPrimaryKeySelective(collectorTaskPO);
-            }
-
-            taskResp.setTaskParams(taskParams);
-            result.add(taskResp);
-        }
-
-        return result;
-    }
-
-
-    @Override
-    public void updateTaskStatus(List<Long> idList, String status) {
-        collectorTaskMapper.updateStatus(idList, status);
-    }
-
-    private List<CollectorTaskPO> findExecutableTaskByType(String platform) {
-        List<CollectorTaskPO> list = collectorTaskMapper.findList(platform, TaskStatus.getNotEndedStatusList(), 50);
-
-        List<CollectorTaskPO> result = new ArrayList<>();
-        for (CollectorTaskPO collectorTaskPO : list) {
-            if (TaskStatus.waiting.name().equals(collectorTaskPO.getStatus())) {
-                result.add(collectorTaskPO);
-            }
-            if (TaskStatus.locked.name().equals(collectorTaskPO.getStatus())) {
-                // 超过60S collector没有发送信号将任务变更为运行中
-                if (System.currentTimeMillis() - collectorTaskPO.getLockTime().getTime() > 60 * 1000) {
-                    result.add(collectorTaskPO);
-                }
-            }
-            if (TaskStatus.running.name().equals(collectorTaskPO.getStatus())) {
-                // 超过120min，collector没有发送信号将任务变更为已完成
-                if (System.currentTimeMillis() - collectorTaskPO.getLockTime().getTime() > 120 * 60 * 1000) {
-                    result.add(collectorTaskPO);
-                }
-            }
-        }
-
+        claimed.forEach((type, params) -> {
+            TaskResp response = new TaskResp();
+            response.setTaskType(type);
+            response.setTaskParams(params);
+            result.add(response);
+        });
         return result;
     }
 }

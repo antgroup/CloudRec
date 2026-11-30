@@ -230,8 +230,7 @@ public class TenantServiceImpl implements TenantService {
         }
 
         if (!tenantId.equals(user.getTenantId())) {
-            user.setTenantId(tenantId);
-            userRepository.save(user);
+            userRepository.switchTenant(user.getId(), tenantId);
         }
 
         return ApiResponse.SUCCESS;
@@ -279,8 +278,7 @@ public class TenantServiceImpl implements TenantService {
 
         // select default tenant
         User user = userRepository.find(userId);
-        user.setTenantId(tenant.getId());
-        userRepository.save(user);
+        userRepository.switchTenant(user.getId(), tenant.getId());
     }
 
     @Override
@@ -318,8 +316,7 @@ public class TenantServiceImpl implements TenantService {
             tenantList.add(tenant);
         } else {
             //更新user携带租户
-            user.setTenantId(tenantList.get(0).getId());
-            userRepository.save(user);
+            userRepository.switchTenant(user.getId(), tenantList.get(0).getId());
         }
         return tenantList;
     }

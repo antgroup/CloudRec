@@ -33,9 +33,11 @@ public interface AgentRegistryMapper {
 
     AgentRegistryPO findOne(@Param("platform") String platform, @Param("registryValue") String value);
 
-    List<AgentRegistryPO> findAll();
+    AgentRegistryPO findByPersistentToken(String token);
 
     List<AgentRegistryPO> findListByStatusList(@Param("statusList") List<String> statusList);
+
+    int transitionHealth(@Param("agent") AgentRegistryPO agent, @Param("status") String status);
 
     int findCount(AgentRegistryDTO dto);
 

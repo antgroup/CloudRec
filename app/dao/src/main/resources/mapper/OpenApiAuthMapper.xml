@@ -6,13 +6,14 @@
         <result column="gmt_create" jdbcType="TIMESTAMP" property="gmtCreate"/>
         <result column="gmt_modified" jdbcType="TIMESTAMP" property="gmtModified"/>
         <result column="user_id" jdbcType="VARCHAR" property="userId"/>
+        <result column="owner_uid" jdbcType="BIGINT" property="ownerUid"/>
         <result column="access_key" jdbcType="VARCHAR" property="accessKey"/>
         <result column="secret_key" jdbcType="VARCHAR" property="secretKey"/>
         <result column="remark" jdbcType="VARCHAR" property="remark"/>
     </resultMap>
     <sql id="Base_Column_List">
         id
-        , gmt_create, gmt_modified, user_id, access_key, secret_key, remark
+        , gmt_create, gmt_modified, user_id, owner_uid, access_key, secret_key, remark
     </sql>
     <select id="selectByPrimaryKey" parameterType="java.lang.Long" resultMap="BaseResultMap">
         select
@@ -33,10 +34,10 @@
     </delete>
     <insert id="insert" parameterType="com.alipay.dao.po.OpenApiAuthPO">
         insert into open_api_auth (id, gmt_create, gmt_modified,
-                                   user_id, access_key, secret_key,
+                                   user_id, owner_uid, access_key, secret_key,
                                    remark)
         values (#{id,jdbcType=BIGINT}, #{gmtCreate,jdbcType=TIMESTAMP}, #{gmtModified,jdbcType=TIMESTAMP},
-                #{userId,jdbcType=VARCHAR}, #{accessKey,jdbcType=VARCHAR}, #{secretKey,jdbcType=VARCHAR},
+                #{userId,jdbcType=VARCHAR}, #{ownerUid,jdbcType=BIGINT}, #{accessKey,jdbcType=VARCHAR}, #{secretKey,jdbcType=VARCHAR},
                 #{remark,jdbcType=VARCHAR})
     </insert>
     <insert id="insertSelective" parameterType="com.alipay.dao.po.OpenApiAuthPO">
@@ -53,6 +54,9 @@
             </if>
             <if test="userId != null">
                 user_id,
+            </if>
+            <if test="ownerUid != null">
+                owner_uid,
             </if>
             <if test="accessKey != null">
                 access_key,
@@ -76,6 +80,9 @@
             </if>
             <if test="userId != null">
                 #{userId,jdbcType=VARCHAR},
+            </if>
+            <if test="ownerUid != null">
+                #{ownerUid,jdbcType=BIGINT},
             </if>
             <if test="accessKey != null">
                 #{accessKey,jdbcType=VARCHAR},
@@ -123,11 +130,23 @@
         where id = #{id,jdbcType=BIGINT}
     </update>
 
-    <select id="findOne" resultMap="BaseResultMap">
+    <select id="lockActiveOwner" resultType="java.lang.String">
+        select user_id from `user` where id = #{ownerUid} and status = 'valid' for update
+    </select>
+
+    <select id="findByOwner" resultMap="BaseResultMap">
         SELECT
         <include refid="Base_Column_List"></include>
         FROM open_api_auth
-        WHERE user_id = #{userId}
+        WHERE owner_uid = #{ownerUid}
     </select>
+
+    <delete id="deleteOwnedKey">
+        delete from open_api_auth where id = #{id} and owner_uid = #{ownerUid}
+    </delete>
+
+    <update id="remarkOwnedKey">
+        update open_api_auth set remark = #{remark} where id = #{id} and owner_uid = #{ownerUid}
+    </update>
 
 </mapper>

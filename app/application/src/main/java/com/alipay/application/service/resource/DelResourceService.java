@@ -16,7 +16,7 @@ public interface DelResourceService {
      * @param cloudAccountId 云账号id
      * @return 受影响数量
      */
-    int preDeleteByCloudAccountId(String cloudAccountId);
+    int preDeleteByCloudAccountId(String cloudAccountId, String platform);
 
 
     void removeResource(String cloudAccount);

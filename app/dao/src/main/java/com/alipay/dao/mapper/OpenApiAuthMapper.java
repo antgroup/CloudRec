@@ -17,6 +17,7 @@
 package com.alipay.dao.mapper;
 
 import com.alipay.dao.po.OpenApiAuthPO;
+import org.apache.ibatis.annotations.Param;
 
 import java.util.List;
 
@@ -35,5 +36,11 @@ public interface OpenApiAuthMapper {
 
     OpenApiAuthPO findByAccessKey(String accessKey);
 
-    List<OpenApiAuthPO> findOne(String userId);
+    String lockActiveOwner(Long ownerUid);
+
+    List<OpenApiAuthPO> findByOwner(Long ownerUid);
+
+    int deleteOwnedKey(@Param("id") Long id, @Param("ownerUid") Long ownerUid);
+
+    int remarkOwnedKey(@Param("id") Long id, @Param("ownerUid") Long ownerUid, @Param("remark") String remark);
 }

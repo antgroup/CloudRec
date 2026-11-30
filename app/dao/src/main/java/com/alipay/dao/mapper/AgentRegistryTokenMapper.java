@@ -27,7 +27,7 @@ public interface AgentRegistryTokenMapper {
 
     int updateByPrimaryKeySelective(AgentRegistryTokenPO record);
 
-    AgentRegistryTokenPO findNotUsedToken(String userId);
+    AgentRegistryTokenPO lockByToken(String token);
 
     AgentRegistryTokenPO findOne(String token);
 }

@@ -14,13 +14,17 @@ public interface CollectorTaskMapper {
 
     int updateByPrimaryKeySelective(CollectorTaskPO row);
 
-    List<CollectorTaskPO> findList(@Param("platform") String platform,
-                                   @Param("statusList") List<String> statusList,
-                                   @Param("limit") Integer limit);
+    List<CollectorTaskPO> findClaimable(@Param("platform") String platform, @Param("sites") List<String> sites, @Param("limit") int limit);
+
+    int claim(@Param("task") CollectorTaskPO task, @Param("device") String device);
 
     int deleteByCloudAccountId(String cloudAccountId);
 
-    void updateStatus(@Param("idList") List<Long> idList, @Param("status") String status);
+    int completeOwnedTask(@Param("id") Long id, @Param("account") String account,
+                          @Param("platform") String platform, @Param("device") String device);
+
+    int startOwnedTask(@Param("id") Long id, @Param("platform") String platform,
+                        @Param("device") String device);
 
     List<CollectorTaskPO> findByIds(List<Long> idList);
 

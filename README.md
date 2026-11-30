@@ -90,6 +90,8 @@ We recommend self-hosting CloudRec and assigning access to users and integration
 according to business needs. Deploy separate instances for customers or business
 units that require strict isolation. See [tenant management and security](SECURITY.md#tenant-isolation-in-the-cloudrec-server).
 
+Upgrading an existing server? Follow the [authentication upgrade guide](docs/server-auth-upgrade.md).
+
 ```
 git clone https://github.com/antgroup/CloudRec.git
 
@@ -101,7 +103,10 @@ Access http://localhost:8080 after deployment.
 
 ### Full CloudRec Collector
 
-Login and get AccessToken for authentication of collector.
+Sign in as a platform administrator and issue an enrollment token for this
+collector. The supplied Compose setup stores the collector identity in the
+`collector-state` volume. Keep this volume and use the same enrollment token
+when restarting the collector after a container replacement.
 ![accesstoken](doc/images/accesstoken.jpg)
 ```
 docker exec -it cloudrec-cloud-rec-1 bash

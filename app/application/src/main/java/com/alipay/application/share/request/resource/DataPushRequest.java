@@ -41,6 +41,8 @@ public class DataPushRequest {
     @Getter
     @Setter
     public static class Data {
+        private Long collectRecordId;
+
         @NotEmpty(message = "version cannot be null")
         private String version;
 

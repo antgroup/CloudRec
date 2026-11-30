@@ -135,7 +135,7 @@ public class AgentCloudAccountVO {
         }
 
         // set last collect record info
-        CollectorRecordPO lastOneRecord = collectorRecordMapper.findLastOne(cloudAccountPO.getCloudAccountId());
+        CollectorRecordPO lastOneRecord = collectorRecordMapper.findLastOne(cloudAccountPO.getCloudAccountId(), cloudAccountPO.getPlatform());
         // Do not modify the location of the record initialization code
         CollectRecordInfo currentRecord = initCollectRecordInfo(cloudAccountPO, agentRegistryPO);
         agentCloudAccountVO.setCollectRecordId(currentRecord.getCollectRecordId());

@@ -20,6 +20,7 @@ import com.alipay.application.service.collector.domain.CollectRecordInfo;
 import com.alipay.application.service.collector.domain.TaskResp;
 import com.alipay.application.share.request.collector.AcceptSupportResourceTypeRequest;
 import com.alipay.application.share.request.collector.LogRequest;
+import com.alipay.application.share.request.resource.DataPushRequest;
 import com.alipay.application.share.vo.ApiResponse;
 import com.alipay.application.share.vo.ListVO;
 import com.alipay.application.share.vo.collector.AgentCloudAccountVO;
@@ -49,26 +50,26 @@ public interface AgentService {
     OnceTokenVO getOnceToken(String userId);
 
 
-    void checkOnceToken(Registry registry, String token);
+    void acceptResourceData(String token, DataPushRequest data) throws InterruptedException;
 
 
     AgentRegistryPO checkPersistentToken(String platform, String registryValue, String token);
 
     void runningStartSignal(String token, String cloudAccountId, CollectRecordInfo collectRecordInfo);
 
-    void runningFinishSignal(String cloudAccountId, Long taskId);
+    void runningFinishSignal(String token, String cloudAccountId, Long recordId, Long taskId);
 
 
     ApiResponse<List<AgentCloudAccountVO>> queryCloudAccountList(String persistentToken, String registryValue,
                                                                  String platform, List<String> sites, List<Long> taskIds, Integer freeCloudAccountCount);
 
-    void exitAgent(String onceToken);
+    void exitAgent(Long registryId);
 
 
     void acceptSupportResourceType(AcceptSupportResourceTypeRequest request);
 
 
-    void log(LogRequest logRequest);
+    void log(String token, LogRequest logRequest);
 
 
     void HealthCheck();
@@ -76,6 +77,6 @@ public interface AgentService {
 
     void initCloudAccountCollectStatus();
 
-    List<TaskResp> listCollectorTask(String persistentToken, String registryValue, String platform) throws Exception;
+    List<TaskResp> listCollectorTask(String persistentToken, String registryValue, String platform, List<String> sites) throws Exception;
 
 }

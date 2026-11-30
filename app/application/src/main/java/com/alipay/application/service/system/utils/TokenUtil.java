@@ -22,57 +22,37 @@ import com.auth0.jwt.JWT;
 import com.auth0.jwt.JWTVerifier;
 import com.auth0.jwt.algorithms.Algorithm;
 import com.auth0.jwt.interfaces.DecodedJWT;
-import lombok.extern.slf4j.Slf4j;
-import org.apache.commons.lang3.StringUtils;
 
 import java.util.Date;
 
-@Slf4j
 public class TokenUtil {
 
     private static final long EXPIRE_TIME = 24L * 60 * 60 * 1000 * 31 * 12;
 
-    public static String sign(String username, String userId, String roleName) {
-        return sign(username, userId, roleName, EXPIRE_TIME);
+    private static final String PORTAL_AUDIENCE = "cloudrec-portal";
+
+    public static String signPortalSession(User user) {
+        Date expiresAt = new Date(System.currentTimeMillis() + EXPIRE_TIME);
+        return JWT.create().withIssuer("auth0").withAudience(PORTAL_AUDIENCE)
+                .withSubject(user.getId().toString()).withClaim("userId", user.getUserId())
+                .withClaim("username", user.getUsername()).withClaim("roleName", user.getRoleName().name())
+                .withClaim("sessionVersion", user.getSessionVersion())
+                .withExpiresAt(expiresAt).sign(Algorithm.HMAC256(SecretKeyUtil.JWT_SECRET_KEY_ENCRYPT_VALUE));
     }
 
-    public static String sign(String username, String userId, long expireTime) {
-        String token = null;
-        try {
-            Date expiresAt = new Date(System.currentTimeMillis() + expireTime);
-            token = JWT.create().withIssuer("auth0").withClaim("username", username).withClaim("userId", userId)
-                    .withExpiresAt(expiresAt).sign(Algorithm.HMAC256(SecretKeyUtil.JWT_SECRET_KEY_ENCRYPT_VALUE));
-        } catch (Exception e) {
-            log.error(e.getMessage());
-        }
-        return token;
-    }
-
-    public static String sign(String username, String userId, String roleName, long expireTime) {
-        if (StringUtils.isEmpty(roleName)) {
-            roleName = RoleNameType.user.name();
-        }
-        String token = null;
-        try {
-            Date expiresAt = new Date(System.currentTimeMillis() + expireTime);
-            token = JWT.create().withIssuer("auth0").withClaim("username", username).withClaim("userId", userId)
-                    .withClaim("roleName", roleName).withExpiresAt(expiresAt)
-                    .sign(Algorithm.HMAC256(SecretKeyUtil.JWT_SECRET_KEY_ENCRYPT_VALUE));
-        } catch (Exception e) {
-            log.error(e.getMessage());
-        }
-        return token;
-    }
-
-    public static User parseToken(String token) {
+    static User parsePortalSession(String token) {
         try {
             JWTVerifier verifier = JWT.require(Algorithm.HMAC256(SecretKeyUtil.JWT_SECRET_KEY_ENCRYPT_VALUE))
-                    .withIssuer("auth0").build();
+                    .withIssuer("auth0").withAudience(PORTAL_AUDIENCE).build();
             DecodedJWT jwt = verifier.verify(token);
 
             User user = new User();
-            user.setUsername(jwt.getClaim("username").asString());
+            user.setId(Long.valueOf(jwt.getSubject()));
             user.setUserId(jwt.getClaim("userId").asString());
+            user.setSessionVersion(jwt.getClaim("sessionVersion").asLong());
+            if (user.getSessionVersion() == null) {
+                return null;
+            }
 
             String roleName = jwt.getClaim("roleName").asString();
             RoleNameType role = RoleNameType.getRole(roleName);

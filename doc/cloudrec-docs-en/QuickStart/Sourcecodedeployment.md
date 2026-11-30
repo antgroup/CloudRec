@@ -28,7 +28,7 @@ source ~/.bashrc
    It is recommended to deploy opa and server together)
 
 ```shell
-curl -L -o opa http://cloud-rec.oss-cn-hangzhou.aliyuncs.com/opa_linux_amd64_static
+curl -fL -o opa https://cloud-rec.oss-cn-hangzhou.aliyuncs.com/opa_linux_amd64_static
 ```
 
 3. Start OPA with an empty environment to keep application credentials private to the server process.
@@ -83,7 +83,7 @@ server.url=http: //localhost:8080
 
 # mybatis config
 mybatis.mapper-locations=classpath:/mapper/*Mapper.xml
-mybatis.configuration.log-impl=org.apache.ibatis.logging.stdout.StdOutImpl
+mybatis.configuration.log-impl=org.apache.ibatis.logging.nologging.NoLoggingImpl
 spring.datasource.url=jdbc:mariadb://localhost:3306/cloudrec_db?sslMode=disable&connectionTimeZone=Asia/Shanghai&preserveInstants=true&allowPublicKeyRetrieval=true&allowLocalInfile=false
 spring.datasource.driver-class-name=org.mariadb.jdbc.Driver
 spring.datasource.username=username
@@ -92,7 +92,7 @@ spring.datasource.password=password
 
 opa.url=http://localhost:8181/
 
-collector.bucket.url=http: //cloud-rec.oss-cn-hangzhou.aliyuncs.com
+collector.bucket.url=https://cloud-rec.oss-cn-hangzhou.aliyuncs.com
 
 job.scheduler.type=local
 

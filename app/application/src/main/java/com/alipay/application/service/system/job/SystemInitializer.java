@@ -133,12 +133,8 @@ public class SystemInitializer {
         if (user == null) {
             User defaultUser = User.createDefaultUser();
             userRepository.save(defaultUser);
-        }else {
-            User.initDefaultUser(user);
-            userRepository.save(user);
+            user = userRepository.find(User.DEFAULT_USER_ID);
         }
-
-        user = userRepository.find(User.DEFAULT_USER_ID);
         if (user == null) {
             throw new BizException("default user not found");
         }

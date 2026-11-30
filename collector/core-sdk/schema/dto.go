@@ -69,6 +69,7 @@ type SupportResource struct {
 }
 
 type DataPushRequest struct {
+	CollectRecordID      int64               `json:"collectRecordId"`
 	Version              string              `json:"version"`
 	CloudAccountId       string              `json:"cloudAccountId"`
 	Platform             string              `json:"platform"`

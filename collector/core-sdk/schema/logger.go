@@ -19,7 +19,6 @@ import (
 	"bytes"
 	"container/ring"
 	"encoding/json"
-	"errors"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
 	"net/http"
@@ -32,6 +31,7 @@ import (
 // RemoteLogHook Is a custom zapcore.Core that sends logs to a remote service and deduplicates error logs
 type RemoteLogHook struct {
 	url       string
+	token     string
 	client    *http.Client
 	mu        sync.Mutex
 	errorRing *ring.Ring // 使用环形缓冲区存储错误日志
@@ -50,7 +50,7 @@ func NewRemoteLogHook(url string) *RemoteLogHook {
 
 // Enabled Implement the zapcore.Core interface to decide whether to log
 func (remoteLogHook *RemoteLogHook) Enabled(level zapcore.Level) bool {
-	return level >= zapcore.ErrorLevel
+	return remoteLogHook.token != "" && level >= zapcore.ErrorLevel
 }
 
 // With Implement the zapcore.Core interface and add structured fields
@@ -88,17 +88,17 @@ func (remoteLogHook *RemoteLogHook) Write(entry zapcore.Entry, fields []zapcore.
 		return err
 	}
 
-	resp, err := remoteLogHook.client.Post(remoteLogHook.url, "application/json", bytes.NewBuffer(jsonData))
+	req, err := http.NewRequest(http.MethodPost, remoteLogHook.url, bytes.NewBuffer(jsonData))
 	if err != nil {
 		return err
 	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		return errors.New("failed to send log: " + resp.Status)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("PERSISTENTTOKEN", remoteLogHook.token)
+	resp, err := remoteLogHook.client.Do(req)
+	if err != nil {
+		return err
 	}
-
-	return nil
+	return checkCollectorAcknowledgement(resp)
 }
 
 // Sync Implement the zapcore.Core interface and flush the buffer

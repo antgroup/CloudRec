@@ -268,11 +268,36 @@
                 #{site}
             </foreach>
         </if>
-        AND account_status != 'invalid'
+        AND account_status = 'valid'
         AND collector_status != 'running'
         ORDER BY last_scan_time ASC
     </select>
 
+    <select id="lockEligibleTaskAccount" resultMap="BaseResultMap">
+        SELECT <include refid="Base_Column_List"/> FROM cloud_account
+        WHERE cloud_account_id = #{account} AND platform = #{platform} AND account_status = 'valid'
+        <if test="sites != null and sites.size > 0">
+            AND site IN <foreach collection="sites" item="site" open="(" separator="," close=")">#{site}</foreach>
+        </if>
+        FOR UPDATE
+    </select>
+    <update id="setCollectionState">
+        UPDATE cloud_account SET collector_status = #{state}
+        <if test="scanTime != null">, last_scan_time = #{scanTime}</if>
+        WHERE id = #{id} AND account_status = 'valid'
+    </update>
+    <update id="resetExpiredCollections">
+        UPDATE cloud_account SET collector_status = 'waiting'
+        WHERE collector_status = 'running' AND (last_scan_time IS NULL OR last_scan_time &lt; NOW() - INTERVAL 8 HOUR)
+    </update>
+    <update id="releaseOwnedCollection">
+        UPDATE cloud_account a SET a.collector_status = 'waiting'
+        WHERE a.cloud_account_id = #{account} AND a.platform = #{platform} AND a.collector_status = 'running'
+          AND EXISTS (SELECT 1 FROM collector_record r WHERE r.id = #{recordId}
+              AND r.cloud_account_id = a.cloud_account_id AND r.platform = a.platform
+              AND r.registry_value = #{device} AND r.end_time IS NULL
+              AND r.id = (SELECT MAX(id) FROM collector_record WHERE cloud_account_id = a.cloud_account_id AND platform = a.platform))
+    </update>
     <select id="findByCloudAccountId" resultMap="BaseResultMap">
         SELECT
         <include refid="Base_Column_List"></include>

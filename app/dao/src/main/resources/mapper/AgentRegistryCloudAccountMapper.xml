@@ -115,6 +115,7 @@
         SELECT
         <include refid="Base_Column_List"></include>
         FROM agent_registry_cloud_account WHERE agent_registry_id = #{agentId}
+        ORDER BY cloud_account_id, platform
     </select>
     <select id="findOne" resultMap="BaseResultMap">
         SELECT

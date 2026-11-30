@@ -35,4 +35,6 @@ public class RunningFinishSignalRequest {
     private String cloudAccountId;
 
     private Long taskId;
+
+    private Long collectRecordId;
 }

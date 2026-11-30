@@ -22,12 +22,12 @@ import com.alipay.application.service.system.domain.enums.RoleNameType;
 import com.alipay.application.service.system.domain.enums.Status;
 import com.alipay.application.service.system.domain.repo.TenantRepository;
 import com.alipay.application.service.system.domain.repo.UserRepository;
+import com.alipay.application.service.system.utils.PortalSessionService;
 import com.alipay.application.service.system.utils.TokenUtil;
 import com.alipay.application.share.request.admin.QueryUserListRequest;
 import com.alipay.application.share.vo.ListVO;
 import com.alipay.application.share.vo.system.UserVO;
 import com.alipay.common.exception.BizException;
-import com.alipay.common.exception.UserNoLoginException;
 import com.alipay.common.exception.UserNotFindException;
 import com.alipay.dao.dto.UserDTO;
 import com.alipay.dao.mapper.InviteCodeMapper;
@@ -42,8 +42,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.CollectionUtils;
 
+import java.util.Date;
 import java.util.List;
-import java.util.Objects;
 import java.util.stream.Collectors;
 
 /*
@@ -56,6 +56,9 @@ import java.util.stream.Collectors;
 @Slf4j
 @Service
 public class UserServiceImpl implements UserService {
+
+    @Resource
+    private PortalSessionService sessions;
 
     @Resource
     private TenantService tenantService;
@@ -74,11 +77,10 @@ public class UserServiceImpl implements UserService {
 
     @Override
     public void changeUserStatus(Long id, String status) {
-        UserPO userPO = userMapper.selectByPrimaryKey(id);
-
-        userPO.setStatus(status);
-
-        userMapper.updateByPrimaryKeySelective(userPO);
+        UserPO update = new UserPO();
+        update.setId(id);
+        update.setStatus(Status.valueOf(status).name());
+        updateExistingAccount(update);
     }
 
     @Override
@@ -118,24 +120,15 @@ public class UserServiceImpl implements UserService {
 
     @Override
     public void changeUserRole(Long id, String roleName) {
-        User user = new User();
-
-        user.changeRole(id, RoleNameType.getRole(roleName));
-
-        userRepository.save(user);
+        UserPO update = new UserPO();
+        update.setId(id);
+        update.setRoleName(RoleNameType.getRole(roleName).name());
+        updateExistingAccount(update);
     }
 
     @Override
     public UserVO queryUserInfo(String token) {
-        User user = TokenUtil.parseToken(token);
-        if (Objects.isNull(user) || StringUtils.isEmpty(user.getUserId())) {
-            throw new UserNoLoginException("Login expired");
-        }
-
-        user = userRepository.find(user.getUserId());
-        if (user == null) {
-            throw new UserNoLoginException("The account no longer exists, please contact the administrator");
-        }
+        User user = sessions.authenticate(token);
 
         UserVO userVO = UserVO.toVo(user);
         userVO.setToken(token);
@@ -147,8 +140,10 @@ public class UserServiceImpl implements UserService {
             }
         }
         // Update last login time
-        user.refreshLastLoginTime();
-        userRepository.save(user);
+        UserPO update = new UserPO();
+        update.setId(user.getId());
+        update.setLastLoginTime(new Date());
+        userMapper.updateByPrimaryKeySelective(update);
 
         return userVO;
     }
@@ -156,14 +151,11 @@ public class UserServiceImpl implements UserService {
     @Override
     public String login(String userId, String password, String code) {
         User user = userRepository.find(userId, password);
-        if (user == null) {
+        if (user == null || user.getStatus() != Status.valid) {
             throw new UserNotFindException("Wrong username or password");
         }
 
-        String sign = TokenUtil.sign(user.getUsername(), user.getUserId(), user.getRoleName().name());
-        if (StringUtils.isEmpty(sign)) {
-            throw new RuntimeException("System error, please contact the administrator");
-        }
+        String sign = TokenUtil.signPortalSession(user);
 
         if (user.getTenantId() == null) {
             try {
@@ -178,7 +170,7 @@ public class UserServiceImpl implements UserService {
                 InviteCodePO inviteCodePO = inviteCodeMapper.findOne(code);
                 tenantService.joinUser(userId, inviteCodePO.getTenantId());
                 // switch tenant
-                userRepository.switchTenant(userId, inviteCodePO.getTenantId());
+                userRepository.switchTenant(user.getId(), inviteCodePO.getTenantId());
 
                 // update invite code
                 inviteCodePO.setUserId(userId);
@@ -208,37 +200,35 @@ public class UserServiceImpl implements UserService {
 
         userRepository.save(user);
 
-        // auto join default tenant
-        List<Tenant> tenants = tenantService.joinUserByTenants(userId, tenantIds);
-        // update user select tenant
-        if (!CollectionUtils.isEmpty(tenants)) {
-            user.setTenantId(tenants.get(0).getId());
-            userRepository.save(user);
-        }
+        tenantService.joinUserByTenants(userId, tenantIds);
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public void update(String userId, String username, String password, String roleName, String tenantIds) {
         User user = userRepository.find(userId);
         if (user == null) {
             throw new RuntimeException("User does not exist");
         }
 
-        if (StringUtils.isNotBlank(StringUtils.trim(password))) {
-            user.setPassword(password);
+        UserPO update = new UserPO();
+        update.setId(user.getId());
+        update.setUsername(username);
+        update.setRoleName(RoleNameType.getRole(roleName).name());
+        if (StringUtils.isNotBlank(password)) {
+            update.setPassword(password);
         }
-
-        user.setUsername(username);
-        user.setRoleName(RoleNameType.getRole(roleName));
-
-        // check tenantId
         if (StringUtils.isNotBlank(tenantIds)) {
-            List<Tenant> tenants = tenantService.joinUserByTenants(userId, tenantIds);
-            if (!CollectionUtils.isEmpty(tenants)) {
-                user.setTenantId(tenants.get(0).getId());
-            }
+            tenantService.joinUserByTenants(userId, tenantIds);
         }
-        userRepository.save(user);
+        updateExistingAccount(update);
+    }
+
+    private void updateExistingAccount(UserPO update) {
+        if (userMapper.updateByPrimaryKeySelective(update) == 0
+                && userMapper.selectByPrimaryKey(update.getId()) == null) {
+            throw new BizException("User does not exist");
+        }
     }
 
     @Override
@@ -265,9 +255,10 @@ public class UserServiceImpl implements UserService {
             throw new RuntimeException("The old password is incorrect");
         }
 
-        user.setPassword(newPassword);
-
-        userRepository.save(user);
+        UserPO update = new UserPO();
+        update.setId(user.getId());
+        update.setPassword(newPassword);
+        userMapper.updateByPrimaryKeySelective(update);
     }
 
     @Transactional(rollbackFor = RuntimeException.class)
@@ -287,9 +278,6 @@ public class UserServiceImpl implements UserService {
         // update invite code inuse
         inviteCodePO.setUserId(userId);
         inviteCodeMapper.updateByPrimaryKeySelective(inviteCodePO);
-
-        // switch tenant
-        userRepository.switchTenant(userId, inviteCodePO.getTenantId());
     }
 
     @Override

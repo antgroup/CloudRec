@@ -29,14 +29,6 @@ public interface CollectorTaskRepository {
      *                 platform 平台
      * @return 任务类型列表 任务类型:任务ID
      */
-    List<TaskResp> lockTask(String regValue, String platform);
-
-    /**
-     * 更新任务状态
-     *
-     * @param idList 任务ID list
-     * @param status 任务状态
-     */
-    void updateTaskStatus(List<Long> idList, String status);
+    List<TaskResp> lockTask(String regValue, String platform, List<String> sites);
 
 }

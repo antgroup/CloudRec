@@ -25,6 +25,8 @@ import com.alipay.common.enums.ResourceStatus;
 import com.alipay.common.enums.Status;
 import com.alipay.dao.mapper.CloudAccountMapper;
 import com.alipay.dao.mapper.CloudResourceInstanceMapper;
+import com.alipay.dao.mapper.CollectorRecordMapper;
+import com.alipay.dao.po.CollectorRecordPO;
 import com.alipay.dao.mapper.RuleScanResultMapper;
 import com.alipay.dao.po.CloudAccountPO;
 import com.alipay.dao.po.CloudResourceInstancePO;
@@ -32,6 +34,7 @@ import com.google.common.collect.Lists;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.Objects;
@@ -56,6 +59,9 @@ public class ClearJobImpl implements ClearJob {
 
     @Resource
     private CloudAccountMapper cloudAccountMapper;
+
+    @Resource
+    private CollectorRecordMapper collectorRecordMapper;
 
     @Resource
     private DbCacheUtil dbCacheUtil;
@@ -101,7 +107,7 @@ public class ClearJobImpl implements ClearJob {
         }
 
         try {
-            List<Long> idList = cloudResourceInstanceMapper.findPreDeletedDataIdList(cloudAccountId, MAX_DEL_NUM);
+            List<Long> idList = cloudResourceInstanceMapper.findPreDeletedDataIdList(cloudAccountId, cloudAccountPO.getPlatform(), MAX_DEL_NUM);
             if (!idList.isEmpty()) {
                 // idList too large, split and delete
                 List<List<Long>> idListSplit = Lists.partition(idList, 100);
@@ -125,8 +131,16 @@ public class ClearJobImpl implements ClearJob {
     }
 
     @Override
-    public void commitDeleteResourceByCloudAccount(String cloudAccountId) {
-        List<Long> idList = cloudResourceInstanceMapper.findPreDeletedDataIdList(cloudAccountId, MAX_DEL_NUM);
+    @Transactional
+    public boolean commitDeleteResourceByCloudAccount(String cloudAccountId, String platform, Long recordId) {
+        if (cloudAccountMapper.lockEligibleTaskAccount(cloudAccountId, platform, null) == null) {
+            return false;
+        }
+        CollectorRecordPO latest = collectorRecordMapper.lockLatestForAccount(cloudAccountId, platform);
+        if (latest == null || !recordId.equals(latest.getId()) || latest.getEndTime() == null) {
+            return false;
+        }
+        List<Long> idList = cloudResourceInstanceMapper.findPreDeletedDataIdList(cloudAccountId, platform, MAX_DEL_NUM);
         if (!idList.isEmpty()) {
             log.info("Pre deleted data found for cloud account: {}: idList size: {}", cloudAccountId, idList.size());
             // idList too large, split and delete
@@ -143,8 +157,9 @@ public class ClearJobImpl implements ClearJob {
             }
 
             // If the deletion mark is not cleared after two pre-deletions, it will be physically deleted directly.
-            cloudResourceInstanceMapper.commitDeleteByCloudAccountId(cloudAccountId, MAX_DEL_NUM);
+            cloudResourceInstanceMapper.commitDeleteByCloudAccountId(cloudAccountId, platform, MAX_DEL_NUM);
         }
+        return true;
     }
 
     @Override

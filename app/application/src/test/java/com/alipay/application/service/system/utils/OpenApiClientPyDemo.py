@@ -189,6 +189,7 @@ class OpenApiClient:
                 'access-key': self.access_key,
                 'timestamp': timestamp,
                 'sign': signature,
+                'version': 'V2',
                 'Content-Type': 'application/json'
             }
 

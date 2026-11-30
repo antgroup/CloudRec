@@ -191,6 +191,7 @@ func (c *OpenApiClient) QueryScanResult(params interface{}) (string, error) {
 	req.Header.Set("access-key", c.accessKey)
 	req.Header.Set("timestamp", timestamp)
 	req.Header.Set("sign", signature)
+	req.Header.Set("version", "V2")
 	req.Header.Set("Content-Type", "application/json")
 
 	// Send request

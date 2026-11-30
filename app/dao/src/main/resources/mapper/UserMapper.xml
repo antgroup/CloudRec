@@ -10,12 +10,13 @@
         <result column="password" jdbcType="VARCHAR" property="password"/>
         <result column="status" jdbcType="VARCHAR" property="status"/>
         <result column="tenant_id" jdbcType="BIGINT" property="tenantId"/>
+        <result column="session_version" jdbcType="BIGINT" property="sessionVersion"/>
         <result column="role_name" jdbcType="VARCHAR" property="roleName"/>
         <result column="last_login_time" jdbcType="TIMESTAMP" property="lastLoginTime"/>
     </resultMap>
     <sql id="Base_Column_List">
         id
-        , gmt_create, gmt_modified, username, user_id, status, tenant_id, role_name,last_login_time
+        , gmt_create, gmt_modified, username, user_id, status, tenant_id, role_name, session_version, last_login_time
     </sql>
     <select id="selectByPrimaryKey" parameterType="java.lang.Long" resultMap="BaseResultMap">
         select
@@ -100,6 +101,12 @@
     <update id="updateByPrimaryKeySelective" parameterType="com.alipay.dao.po.UserPO">
         update user
         <set>
+            <!-- MySQL evaluates SET left-to-right. Compare the original role and status first. -->
+            <if test="roleName != null or status != null">
+                session_version = session_version + IF(
+                    (role_name &lt;=> COALESCE(#{roleName,jdbcType=VARCHAR}, role_name)) AND
+                    (status &lt;=> COALESCE(#{status,jdbcType=VARCHAR}, status)), 0, 1),
+            </if>
             <if test="gmtCreate != null">
                 gmt_create = #{gmtCreate,jdbcType=TIMESTAMP},
             </if>

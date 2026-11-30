@@ -35,8 +35,8 @@ const AgentModuleContent: React.FC = () => {
   // Intl API
   const intl = useIntl();
 
-  const onClickExitAgent = async (onceToken: string): Promise<void> => {
-    const result: API.Result_String_ = await exitAgent({ onceToken });
+  const onClickExitAgent = async (id: number): Promise<void> => {
+    const result: API.Result_String_ = await exitAgent({ id });
     if (result.code === 200 || result.msg === 'success') {
       messageApi.success(
         intl.formatMessage({ id: 'common.message.text.exit.success' }),
@@ -160,12 +160,12 @@ const AgentModuleContent: React.FC = () => {
       valueType: 'option',
       align: 'center',
       width: 120,
-      render: (_, record: API.CloudAccountResult) => (
+      render: (_, record: API.AgentInfo) => (
         <Popconfirm
           title={intl.formatMessage({
             id: 'collector.module.text.interrupt.process',
           })}
-          onConfirm={() => onClickExitAgent(record.onceToken!)}
+          onConfirm={() => onClickExitAgent(record.id!)}
           okText={intl.formatMessage({
             id: 'common.button.text.ok',
           })}

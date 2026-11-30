@@ -22,14 +22,12 @@ import com.alipay.application.service.system.AccessKeyService;
 import com.alipay.application.share.request.base.IdRequest;
 import com.alipay.application.share.request.system.RemarkAccessKeyRequest;
 import com.alipay.application.share.vo.ApiResponse;
-import com.alipay.dao.context.UserInfoContext;
 import com.alipay.dao.po.OpenApiAuthPO;
 import jakarta.annotation.Resource;
 import org.springframework.validation.BindingResult;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
-import java.security.NoSuchAlgorithmException;
 import java.util.List;
 
 /*
@@ -48,7 +46,7 @@ public class AccessKeyController {
 
     @AuthenticateToken
     @PostMapping("/createAccessKey")
-    public ApiResponse<String> createAccessKey() throws NoSuchAlgorithmException {
+    public ApiResponse<String> createAccessKey() {
         accessKeyService.createAccessKey();
         return ApiResponse.SUCCESS;
     }
@@ -76,7 +74,7 @@ public class AccessKeyController {
     @AuthenticateToken
     @GetMapping("/queryAccessKeyList")
     public ApiResponse<List<OpenApiAuthPO>> queryAccessKeyList() {
-        List<OpenApiAuthPO> list = accessKeyService.queryAccessKeyList(UserInfoContext.getCurrentUser().getUserId());
+        List<OpenApiAuthPO> list = accessKeyService.queryAccessKeyList();
         return new ApiResponse<>(list);
     }
 }

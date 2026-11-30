@@ -29,6 +29,8 @@ import java.util.Date;
 public class User {
     private Long id;
 
+    private Long sessionVersion;
+
     private Date gmtCreate;
 
     private Date gmtModified;
@@ -78,15 +80,5 @@ public class User {
         user.setStatus(Status.valid);
         return user;
     }
-
-    public static User initDefaultUser(User user) {
-        user.setUserId(DEFAULT_USER_ID);
-        user.setUsername(DEFAULT_USER_ID);
-        user.setRoleName(RoleNameType.admin);
-        user.setStatus(Status.valid);
-        return user;
-    }
-
-
 
 }

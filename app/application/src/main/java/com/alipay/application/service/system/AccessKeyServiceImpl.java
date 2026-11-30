@@ -17,15 +17,16 @@
 package com.alipay.application.service.system;
 
 
-import com.alipay.application.service.system.utils.DigestSignUtils;
+import com.alipay.common.exception.BizException;
 import com.alipay.dao.context.UserInfoContext;
-import com.alipay.dao.context.UserInfoDTO;
 import com.alipay.dao.mapper.OpenApiAuthMapper;
 import com.alipay.dao.po.OpenApiAuthPO;
 import jakarta.annotation.Resource;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
-import java.security.NoSuchAlgorithmException;
+import java.security.SecureRandom;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
 
@@ -47,40 +48,45 @@ public class AccessKeyServiceImpl implements AccessKeyService {
      */
     private static final int MAX_ACCESS_KEY_COUNT = 3;
 
+    private static final SecureRandom RANDOM = new SecureRandom();
+
     @Override
-    public void createAccessKey() throws NoSuchAlgorithmException {
-        UserInfoDTO currentUser = UserInfoContext.getCurrentUser();
-        List<OpenApiAuthPO> openApiAuthPOS = this.queryAccessKeyList(currentUser.getUserId());
-        if (openApiAuthPOS.size() >= MAX_ACCESS_KEY_COUNT) {
-            throw new RuntimeException("Only 3 AccessKeys can be created at most");
+    @Transactional
+    public void createAccessKey() {
+        Long ownerUid = UserInfoContext.getCurrentUser().getUid();
+        // Serializes the per-owner quota check and key creation.
+        String userId = openApiAuthMapper.lockActiveOwner(ownerUid);
+        if (userId == null) {
+            throw new BizException("Active account required");
+        }
+        if (openApiAuthMapper.findByOwner(ownerUid).size() >= MAX_ACCESS_KEY_COUNT) {
+            throw new BizException("Only 3 AccessKeys can be created at most");
         }
 
-        OpenApiAuthPO openApiAuthPO = new OpenApiAuthPO();
-        openApiAuthPO.setUserId(currentUser.getUserId());
-        String accessKey = UUID.randomUUID().toString();
-        String secretKey = DigestSignUtils.generateKey(accessKey);
-        openApiAuthPO.setAccessKey(accessKey);
-        openApiAuthPO.setSecretKey(secretKey);
-        openApiAuthMapper.insertSelective(openApiAuthPO);
+        byte[] secret = new byte[32];
+        RANDOM.nextBytes(secret);
+        OpenApiAuthPO key = new OpenApiAuthPO();
+        key.setOwnerUid(ownerUid);
+        key.setUserId(userId);
+        key.setAccessKey(UUID.randomUUID().toString());
+        key.setSecretKey(HexFormat.of().formatHex(secret));
+        openApiAuthMapper.insertSelective(key);
     }
 
     @Override
     public void deleteAccessKey(Long id) {
-        openApiAuthMapper.deleteByPrimaryKey(id);
+        openApiAuthMapper.deleteOwnedKey(id, UserInfoContext.getCurrentUser().getUid());
     }
 
     @Override
     public void remarkAccessKey(Long id, String remark) {
-        OpenApiAuthPO openApiAuthPO = openApiAuthMapper.selectByPrimaryKey(id);
-        if (openApiAuthPO == null) {
-            throw new RuntimeException("accessKey does not exist");
+        if (openApiAuthMapper.remarkOwnedKey(id, UserInfoContext.getCurrentUser().getUid(), remark) == 0) {
+            throw new BizException("Access key not found");
         }
-        openApiAuthPO.setRemark(remark);
-        openApiAuthMapper.updateByPrimaryKeySelective(openApiAuthPO);
     }
 
     @Override
-    public List<OpenApiAuthPO> queryAccessKeyList(String userId) {
-        return openApiAuthMapper.findOne(userId);
+    public List<OpenApiAuthPO> queryAccessKeyList() {
+        return openApiAuthMapper.findByOwner(UserInfoContext.getCurrentUser().getUid());
     }
 }

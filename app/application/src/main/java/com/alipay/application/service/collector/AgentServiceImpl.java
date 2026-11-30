@@ -26,14 +26,14 @@ import com.alipay.application.service.collector.domain.repo.CollectorTaskReposit
 import com.alipay.application.service.collector.enums.TaskStatus;
 import com.alipay.application.service.common.Platform;
 import com.alipay.application.service.common.utils.DBDistributedLockUtil;
-import com.alipay.application.service.common.utils.ThreadPoolConfig;
 import com.alipay.application.service.resource.DelResourceService;
 import com.alipay.application.service.resource.SaveResourceService;
 import com.alipay.application.service.resource.job.ClearJob;
 import com.alipay.application.service.rule.job.AccountScanJob;
-import com.alipay.application.service.system.utils.TokenUtil;
+import org.apache.commons.codec.digest.DigestUtils;
 import com.alipay.application.share.request.collector.AcceptSupportResourceTypeRequest;
 import com.alipay.application.share.request.collector.LogRequest;
+import com.alipay.application.share.request.resource.DataPushRequest;
 import com.alipay.application.share.vo.ApiResponse;
 import com.alipay.application.share.vo.ListVO;
 import com.alipay.application.share.vo.collector.AgentCloudAccountVO;
@@ -46,12 +46,9 @@ import com.alipay.common.exception.BizException;
 import com.alipay.common.utils.DateUtil;
 import com.alipay.common.utils.ListUtils;
 import com.alipay.dao.dto.AgentRegistryDTO;
-import com.alipay.dao.dto.CloudAccountDTO;
 import com.alipay.dao.dto.CollectorRecordDTO;
 import com.alipay.dao.mapper.*;
 import com.alipay.dao.po.*;
-import com.google.common.cache.Cache;
-import com.google.common.cache.CacheBuilder;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.collections4.CollectionUtils;
@@ -63,7 +60,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.*;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.ReentrantLock;
@@ -116,8 +112,6 @@ public class AgentServiceImpl implements AgentService {
     @Resource
     private CollectorLogMapper collectorLogMapper;
     @Resource
-    private ThreadPoolConfig threadPoolConfig;
-    @Resource
     private DBDistributedLockUtil dbDistributedLockUtil;
     @Resource
     private SaveResourceService saveResourceService;
@@ -128,35 +122,60 @@ public class AgentServiceImpl implements AgentService {
     @Value("${server.url}")
     private String serverUrl;
 
+    private static final String ENROLLMENT_PREFIX = "cr-enroll-";
+    private static final String SESSION_PREFIX = "cr-agent-";
+
+    @Transactional
     @Override
     public ApiResponse<Registry.RegistryResponse> registry(Registry registry, String onceToken) {
-        Registry.RegistryResponse registryResponse = new Registry.RegistryResponse();
-
-        Agent agent = agentRepository.find(registry.getPlatform(), registry.getRegistryValue());
-
-        if (agent != null && Status.exit.name().equals(agent.getStatus())) {
-            registryResponse.setStatus(agent.getStatus());
-            return new ApiResponse<>(registryResponse);
+        if (onceToken == null || !onceToken.startsWith(ENROLLMENT_PREFIX)
+                || StringUtils.isAnyBlank(registry.getPlatform(), registry.getSecretKey(), registry.getRegistryValue())) {
+            throw new BizException("Invalid collector enrollment");
+        }
+        byte[] deviceKey = Base64.getDecoder().decode(registry.getSecretKey());
+        String deviceId = DigestUtils.sha256Hex(deviceKey);
+        if (deviceKey.length != 32 || !deviceId.equals(registry.getRegistryValue())) {
+            throw new BizException("Invalid collector identity");
+        }
+        // Serialize first use across server replicas and platforms of the same installation.
+        AgentRegistryTokenPO enrollment = agentRegistryTokenMapper.lockByToken(onceToken);
+        if (enrollment == null || !onceToken.equals(enrollment.getOnceToken())) {
+            throw new BizException("Unknown collector enrollment");
+        }
+        Registry.RegistryResponse response = new Registry.RegistryResponse();
+        if (Integer.valueOf(2).equals(enrollment.getUsed())) {
+            response.setStatus(Status.exit.name());
+            return new ApiResponse<>(response);
+        }
+        if (Integer.valueOf(0).equals(enrollment.getUsed())) {
+            if (enrollment.getOnceTokenExpireTime() == null || !enrollment.getOnceTokenExpireTime().after(new Date())) {
+                throw new BizException("Collector enrollment expired");
+            }
+            enrollment.setDeviceId(deviceId);
+            enrollment.setUsed(1);
+            agentRegistryTokenMapper.updateByPrimaryKeySelective(enrollment);
+        } else if (!Integer.valueOf(1).equals(enrollment.getUsed()) || !deviceId.equals(enrollment.getDeviceId())) {
+            throw new BizException("Collector enrollment belongs to another device");
         }
 
+        Agent agent = agentRepository.find(registry.getPlatform(), deviceId);
         if (agent == null) {
-            agent = Agent.newAgent(registry.getPlatform(), registry.getRegistryValue(), registry.getCron(),
-                    registry.getAgentName(), registry.getSecretKey(), onceToken, JSON.toJSONString(registry.getHealthStatus()));
-            agentRepository.save(agent);
+            agent = Agent.newAgent(registry.getPlatform(), deviceId, registry.getCron(), registry.getAgentName(),
+                    registry.getSecretKey(), onceToken, JSON.toJSONString(registry.getHealthStatus()));
         } else {
-            agent.refreshAgent(registry.getOnceToken(), registry.getSecretKey(), JSON.toJSONString(registry.getHealthStatus()));
-            agentRepository.save(agent);
+            if (!onceToken.equals(agent.getOnceToken()) || !registry.getSecretKey().equals(agent.getSecretKey())) {
+                throw new BizException("Collector identity mismatch");
+            }
+            if (Status.exit.name().equals(agent.getStatus())) {
+                response.setStatus(Status.exit.name());
+                return new ApiResponse<>(response);
+            }
+            agent.refreshAgent(JSON.toJSONString(registry.getHealthStatus()));
         }
-        registryResponse.setPersistentToken(agent.getPersistentToken());
-        registryResponse.setStatus(agent.getStatus());
-
-        AgentRegistryTokenPO agentRegistryTokenPO = agentRegistryTokenMapper.findOne(onceToken);
-        if (agentRegistryTokenPO != null) {
-            agentRegistryTokenPO.setUsed(1);
-            agentRegistryTokenMapper.updateByPrimaryKeySelective(agentRegistryTokenPO);
-        }
-
-        return new ApiResponse<>(registryResponse);
+        agentRepository.save(agent);
+        response.setPersistentToken(agent.getPersistentToken());
+        response.setStatus(agent.getStatus());
+        return new ApiResponse<>(response);
     }
 
     /**
@@ -201,26 +220,14 @@ public class AgentServiceImpl implements AgentService {
             throw new BizException("User does not exist");
         }
 
-        // check whether there are unused temporary tokens
-        AgentRegistryTokenPO existPO = agentRegistryTokenMapper.findNotUsedToken(userId);
-        if (existPO != null) {
-            // check expiration time
-            if (existPO.getOnceTokenExpireTime().getTime() > System.currentTimeMillis()) {
-                return getOnceTokenResult(userPO, existPO);
-            } else {
-                agentRegistryTokenMapper.deleteByPrimaryKey(existPO.getId());
-            }
-        }
-
-        // create a token and expire in one day
+        // Each issued credential enrolls exactly one installation, including its platform workers.
         long expireTime = 60 * 60 * 1000 * 24;
         AgentRegistryTokenPO agentRegistryTokenPO = new AgentRegistryTokenPO();
         agentRegistryTokenPO.setUserId(userId);
         agentRegistryTokenPO.setUsed(0);
-        String sign = TokenUtil.sign(userPO.getUserId(), userPO.getUsername(), expireTime);
+        String sign = ENROLLMENT_PREFIX + UUID.randomUUID();
         agentRegistryTokenPO.setOnceToken(sign);
         agentRegistryTokenPO.setOnceTokenCreateTime(new Date());
-        // Set expiration time current time +1h
         agentRegistryTokenPO.setOnceTokenExpireTime(new Date(System.currentTimeMillis() + expireTime));
         agentRegistryTokenMapper.insertSelective(agentRegistryTokenPO);
 
@@ -228,62 +235,51 @@ public class AgentServiceImpl implements AgentService {
     }
 
     @Override
-    public void checkOnceToken(Registry registry, String token) {
-        // not exist
-        AgentRegistryTokenPO agentRegistryTokenPO = agentRegistryTokenMapper.findOne(token);
-        if (agentRegistryTokenPO == null) {
-            throw new IllegalArgumentException(
-                    "The accessToken does not exist. Please go to the web console to obtain the latest accessToken.");
+    public AgentRegistryPO checkPersistentToken(String platform, String registryValue, String token) {
+        AgentRegistryPO agent = requireCollector(token);
+        if (!agent.getPlatform().equals(platform) || !agent.getRegistryValue().equals(registryValue)) {
+            throw new BizException("Collector identity mismatch");
         }
+        return agent;
+    }
 
-        // Check if the token is expired
-        if (agentRegistryTokenPO.getOnceTokenExpireTime().before(new Date())) {
-            AgentRegistryPO agentRegistryPO = agentRegistryMapper.findOne(registry.getPlatform(), registry.getRegistryValue());
-            if (agentRegistryPO == null) {
-                throw new IllegalArgumentException(
-                        "The accessToken has expired. Please go to the web console to generate a new accessToken.");
-            }
+    private AgentRegistryPO requireCollector(String token) {
+        if (token == null || !token.startsWith(SESSION_PREFIX)) {
+            throw new BizException("Invalid collector credential");
         }
-
-
-        // Check if the token is used
-        if (agentRegistryTokenPO.getUsed() == 1) {
-            boolean find = false;
-            List<AgentRegistryPO> agentRegistryPOList = agentRegistryMapper.findAll();
-            if (!agentRegistryPOList.isEmpty()) {
-                for (AgentRegistryPO agentRegistryPO : agentRegistryPOList) {
-                    if (agentRegistryPO.getRegistryValue().equals(registry.getRegistryValue())) {
-                        if (agentRegistryPO.getOnceToken().equals(token)) {
-                            find = true;
-                            break;
-                        }
-                    }
-                }
-            }
-
-            if (!find) {
-                throw new IllegalArgumentException(
-                        "The accessToken has been used. Please go to the web console to generate a new accessToken.");
-            }
+        AgentRegistryPO agent = agentRegistryMapper.findByPersistentToken(token);
+        if (agent == null || !token.equals(agent.getPersistentToken()) || !Status.valid.name().equals(agent.getStatus())) {
+            throw new BizException("Invalid collector credential");
         }
+        return agent;
+    }
+
+    private CloudAccountPO requireEnabledAccount(AgentRegistryPO agent, String accountId) {
+        CloudAccountPO account = cloudAccountMapper.lockEligibleTaskAccount(accountId, agent.getPlatform(), null);
+        if (account == null) {
+            throw new BizException("Collection account is no longer active");
+        }
+        return account;
+    }
+
+    private CollectorRecordPO requireAssignment(AgentRegistryPO agent, String accountId, Long recordId, CollectorRecordPO record) {
+        if (record == null || !record.getId().equals(recordId) || record.getEndTime() != null
+                || !agent.getPlatform().equals(record.getPlatform()) || !agent.getRegistryValue().equals(record.getRegistryValue())
+                || !record.getCloudAccountId().equals(accountId)) {
+            throw new BizException("No active collection assigned to this collector");
+        }
+        return record;
     }
 
     @Override
-    public AgentRegistryPO checkPersistentToken(String platform, String registryValue, String token) {
-        Registry registry = new Registry();
-        registry.setPlatform(platform);
-        registry.setRegistryValue(registryValue);
-        AgentRegistryPO agentRegistryPO = agentRegistryMapper.findOne(registry.getPlatform(), registry.getRegistryValue());
-        if (agentRegistryPO == null) {
-            throw new IllegalArgumentException("persistentToken exception");
+    public void acceptResourceData(String token, DataPushRequest request) throws InterruptedException {
+        AgentRegistryPO agent = requireCollector(token);
+        DataPushRequest.Data data = JSON.parseObject(request.getData(), DataPushRequest.Data.class);
+        if (data == null || !agent.getPlatform().equals(data.getPlatform())) {
+            throw new BizException("Collector platform mismatch");
         }
-
-        // Check whether the persistent token meets expectations
-        if (!token.equals(agentRegistryPO.getPersistentToken())) {
-            throw new RuntimeException("persistentToken exception");
-        }
-
-        return agentRegistryPO;
+        requireAssignment(agent, data.getCloudAccountId(), data.getCollectRecordId(), collectorRecordMapper.findLastOne(data.getCloudAccountId(), agent.getPlatform()));
+        saveResourceService.acceptResourceData(data);
     }
 
     @NotNull
@@ -312,7 +308,7 @@ public class AgentServiceImpl implements AgentService {
         result.add(createOnceToken(Platform.getPlatformName(PlatformType.GCP.getPlatform()), gcpScript, userPO, existPO));
 
         // baidu account
-        String baiduScript = parseScript(scriptTemplate, "deploy_baidu", "cloudrec_collector_badiu", bucketUrl, serverUrl, existPO.getOnceToken());
+        String baiduScript = parseScript(scriptTemplate, "deploy_baidu", "cloudrec_collector_baidu", bucketUrl, serverUrl, existPO.getOnceToken());
         result.add(createOnceToken(Platform.getPlatformName(PlatformType.BAIDU_CLOUD.getPlatform()), baiduScript, userPO, existPO));
 
         // huawei private account
@@ -354,14 +350,13 @@ public class AgentServiceImpl implements AgentService {
     public ApiResponse<List<AgentCloudAccountVO>> queryCloudAccountList(String persistentToken, String registryValue,
                                                                         String platform, List<String> sites, List<Long> taskIds, Integer freeCloudAccountCount) {
 
+        AgentRegistryPO agentRegistryPO = checkPersistentToken(platform, registryValue, persistentToken);
         String lockKey = "query::cloud::account:list";
         if (!dbDistributedLockUtil.tryLock(lockKey, 5 * 60)) {
             throw new BizException("Failed to acquire the lock");
         }
 
         try {
-            // 1. check persistentToken
-            AgentRegistryPO agentRegistryPO = checkPersistentToken(platform, registryValue, persistentToken);
             if (agentRegistryPO.getSecretKey() == null) {
                 throw new RuntimeException(platform + ":" + registryValue + "SecretKey not exist");
             }
@@ -388,14 +383,22 @@ public class AgentServiceImpl implements AgentService {
             if (CollectionUtils.isNotEmpty(taskIds)) {
                 List<CollectorTaskPO> collectorTaskPOList = collectorTaskMapper.findByIds(taskIds);
                 // Obtain it preferentially from the collection task table
-                if (CollectionUtils.isNotEmpty(collectorTaskPOList)) {
-                    list = collectorTaskPOList.stream()
-                            // Avoid being preempted by other collectors, causing tasks to run multiple times
-                            .filter(po -> po.getRegistryValue().equals(registryValue))
-                            .map(po -> cloudAccountMapper.findByCloudAccountId(po.getCloudAccountId()))
-                            .toList();
-                    collectorTaskRepository.updateTaskStatus(taskIds, TaskStatus.running.name());
+                if (collectorTaskPOList.isEmpty() || collectorTaskPOList.size() != new HashSet<>(taskIds).size()
+                        || collectorTaskPOList.stream().anyMatch(task -> !registryValue.equals(task.getRegistryValue())
+                        || !platform.equals(task.getPlatform()) || !TaskStatus.locked.name().equals(task.getStatus()))) {
+                    throw new BizException("Collector task scope mismatch");
                 }
+                for (CollectorTaskPO task : collectorTaskPOList) {
+                    CloudAccountPO account = cloudAccountMapper.lockEligibleTaskAccount(task.getCloudAccountId(), platform, sites);
+                    if (account == null || !platform.equals(account.getPlatform())
+                            || !Status.valid.name().equals(account.getAccountStatus()) || StringUtils.isBlank(account.getCredentialsJson())) {
+                        continue;
+                    }
+                    if (collectorTaskMapper.startOwnedTask(task.getId(), platform, registryValue) == 1) {
+                        list.add(account);
+                    }
+                }
+
             } else {
                 // Get the number of accounts to be executed based on the currently surviving collector
                 list = cloudAccountMapper.findNotRunningAccount(platform, sites);
@@ -419,92 +422,55 @@ public class AgentServiceImpl implements AgentService {
                 } else {
                     list = list.stream().limit(accountLimit).toList();
                 }
+                // Re-read the candidate under the account row lock before issuing credentials or a new record.
+                list = list.stream().sorted(Comparator.comparing(CloudAccountPO::getCloudAccountId)).map(candidate ->
+                                cloudAccountMapper.lockEligibleTaskAccount(candidate.getCloudAccountId(), platform, sites))
+                        .filter(Objects::nonNull)
+                        .filter(account -> !Status.running.name().equals(account.getCollectorStatus()))
+                        .toList();
             }
 
-            // 4. build result
-            List<AgentCloudAccountVO> collect = list.stream()
-                    .filter(po -> StringUtils.isNotBlank(po.getCredentialsJson()))
-                    .map(po -> {
-                        try {
-                            return AgentCloudAccountVO.build(po, agentRegistryPO);
-                        } catch (Exception e) {
-                            log.error("build AgentCloudAccountVO error,cloudAccountId:{}", po.getCloudAccountId(), e);
-                            return null;
-                        }
-                    }).filter(Objects::nonNull).toList();
-
-            // 5. pre handler
-            accountLockCollectPreHandler(list);
-
+            List<AgentCloudAccountVO> collect = new ArrayList<>();
+            for (CloudAccountPO account : list) {
+                if (StringUtils.isNotBlank(account.getCredentialsJson())) {
+                    collect.add(AgentCloudAccountVO.build(account, agentRegistryPO));
+                    bindAccount(account, agentRegistryPO);
+                    cloudAccountMapper.setCollectionState(account.getId(), Status.running.name(), null);
+                }
+            }
             return new ApiResponse<>(collect);
         } catch (Exception e) {
-            log.error("queryCloudAccountList error", e);
+            log.error("Failed to assign collector accounts", e);
+            throw new BizException("Failed to obtain cloud account");
         } finally {
             dbDistributedLockUtil.releaseLock(lockKey);
         }
-
-        throw new BizException("Failed to obtain cloud account, server exception");
     }
 
-
-    /**
-     * Change the cloud account collection account to running to prevent other collectors from preempting
-     * @param list cloud account list
-     */
-    private void accountLockCollectPreHandler(List<CloudAccountPO> list) {
-        for (CloudAccountPO cloudAccountPO : list) {
-            // TODO change inQueue status
-            cloudAccountPO.setCollectorStatus(Status.running.name());
-            cloudAccountMapper.updateByPrimaryKeySelective(cloudAccountPO);
+    private void bindAccount(CloudAccountPO account, AgentRegistryPO agent) {
+        if (agentRegistryCloudAccountMapper.findOne(agent.getId(), account.getCloudAccountId()) == null) {
+            AgentRegistryCloudAccountPO binding = new AgentRegistryCloudAccountPO();
+            binding.setAgentRegistryId(agent.getId());
+            binding.setCloudAccountId(account.getCloudAccountId());
+            binding.setRegistryValue(agent.getRegistryValue());
+            binding.setPlatform(agent.getPlatform());
+            agentRegistryCloudAccountMapper.insertSelective(binding);
         }
     }
 
-    /**
-     * The account actually starts running, modify the account status and pre-delete asset data
-     * @param list cloud account list
-     * @param agentRegistryPO agent registry po
-     */
-    private void accountStartCollectPreHandler(List<CloudAccountPO> list, AgentRegistryPO agentRegistryPO) {
-        log.info("accountStartCollectPreHandler start");
-        for (CloudAccountPO cloudAccountPO : list) {
-            log.info("accountStartCollectPreHandler cloudAccountId:{}", cloudAccountPO.getCloudAccountId());
-            try {
-                // Change the status of this batch of account accounts to running
-                cloudAccountPO.setCollectorStatus(Status.running.name());
-                cloudAccountPO.setLastScanTime(new Date());
-                cloudAccountMapper.updateByPrimaryKeySelective(cloudAccountPO);
-
-                // Bind the corresponding relationship between account and collector
-                AgentRegistryCloudAccountPO agentRegistryCloudAccountPO = agentRegistryCloudAccountMapper
-                        .findOne(agentRegistryPO.getId(), cloudAccountPO.getCloudAccountId());
-                if (agentRegistryCloudAccountPO == null) {
-                    agentRegistryCloudAccountPO = new AgentRegistryCloudAccountPO();
-                    agentRegistryCloudAccountPO.setAgentRegistryId(agentRegistryPO.getId());
-                    agentRegistryCloudAccountPO.setCloudAccountId(cloudAccountPO.getCloudAccountId());
-                    agentRegistryCloudAccountPO.setRegistryValue(agentRegistryPO.getRegistryValue());
-                    agentRegistryCloudAccountPO.setPlatform(agentRegistryPO.getPlatform());
-                    try {
-                        agentRegistryCloudAccountMapper.insertSelective(agentRegistryCloudAccountPO);
-                    } catch (Exception e) {
-                        log.error("Exceptions due to concurrent registrations");
-                    }
-                }
-
-                // Pre-delete asset data
-                int effectCount = delResourceService.preDeleteByCloudAccountId(cloudAccountPO.getCloudAccountId());
-                log.info("accountStartCollectPreHandler delResourceService.preDeleteByCloudAccountId,cloudAccountId:{},effectCount:{}", cloudAccountPO.getCloudAccountId(), effectCount);
-            } catch (Exception e) {
-                log.error("accountStartCollectPreHandler error,cloudAccountId:{}", cloudAccountPO.getCloudAccountId(), e);
-            }
-            log.info("accountStartCollectPreHandler end,cloudAccountId:{}", cloudAccountPO.getCloudAccountId());
-        }
-
-        log.info("accountStartCollectPreHandler end");
-    }
-
-
+    @Transactional
     @Override
-    public void exitAgent(String onceToken) {
+    public void exitAgent(Long registryId) {
+        AgentRegistryPO selected = agentRegistryMapper.selectByPrimaryKey(registryId);
+        if (selected == null) {
+            throw new BizException("Collector not found");
+        }
+        String onceToken = selected.getOnceToken();
+        AgentRegistryTokenPO enrollment = agentRegistryTokenMapper.lockByToken(onceToken);
+        if (enrollment != null) {
+            enrollment.setUsed(2);
+            agentRegistryTokenMapper.updateByPrimaryKeySelective(enrollment);
+        }
         List<AgentRegistryPO> agentRegistryPOList = agentRegistryMapper.findListByOnceToken(onceToken);
         for (AgentRegistryPO agentRegistryPO : agentRegistryPOList) {
             agentRegistryPO.setStatus(Status.exit.name());
@@ -550,30 +516,32 @@ public class AgentServiceImpl implements AgentService {
     }
 
 
-    public static Cache<String, Boolean> cache() {
-        return CacheBuilder.newBuilder()
-                .maximumSize(10000)
-                .expireAfterWrite(60, TimeUnit.MINUTES)
-                .build();
-    }
-
     private final Lock lock = new ReentrantLock();
 
-    public void log(LogRequest logRequest) {
-        // During a period of time window, requests for the same key are processed only once.
-        if (cache().getIfPresent(logRequest.getUniqueKey()) != null) {
-            log.info("Log already exists, uniqueKey:{}", logRequest.getUniqueKey());
-            return;
+    public void log(String token, LogRequest logRequest) {
+        AgentRegistryPO agent = requireCollector(token);
+        if ("ACCOUNT".equals(logRequest.getType())) {
+            if (!agent.getPlatform().equals(logRequest.getPlatform())) {
+                throw new BizException("Collector platform mismatch");
+            }
+            requireAssignment(agent, logRequest.getCloudAccountId(), logRequest.getCollectRecordId(),
+                    collectorRecordMapper.findLastOne(logRequest.getCloudAccountId(), agent.getPlatform()));
+        } else if (!"SYSTEM".equals(logRequest.getType()) || logRequest.getCloudAccountId() != null
+                || logRequest.getCollectRecordId() != null) {
+            throw new BizException("Invalid collector log scope");
         }
 
-        cache().put(logRequest.getUniqueKey(), true);
+        if (StringUtils.isBlank(logRequest.getUniqueKey())) {
+            throw new BizException("Missing collector log key");
+        }
+        String logKey = "device:" + agent.getId() + ":" + DigestUtils.sha256Hex(logRequest.getUniqueKey());
 
         lock.lock();
         try {
-            CollectorLogPO collectorLogPO = collectorLogMapper.findByUniqueKey(logRequest.getUniqueKey());
+            CollectorLogPO collectorLogPO = collectorLogMapper.findByUniqueKey(logKey);
             if (collectorLogPO == null) {
                 collectorLogPO = new CollectorLogPO();
-                collectorLogPO.setUniqueKey(logRequest.getUniqueKey());
+                collectorLogPO.setUniqueKey(logKey);
                 collectorLogPO.setLevel(logRequest.getLevel());
                 collectorLogPO.setTime(logRequest.getTime());
                 collectorLogPO.setPlatform(logRequest.getPlatform());
@@ -585,6 +553,11 @@ public class AgentServiceImpl implements AgentService {
                 collectorLogPO.setDescription(logRequest.getDescription());
                 collectorLogMapper.insertSelective(collectorLogPO);
             } else {
+                if (!Objects.equals(collectorLogPO.getCollectorRecordId(), logRequest.getCollectRecordId())
+                        || !Objects.equals(collectorLogPO.getCloudAccountId(), logRequest.getCloudAccountId())
+                        || !Objects.equals(collectorLogPO.getType(), logRequest.getType())) {
+                    throw new BizException("Collector log scope mismatch");
+                }
                 collectorLogPO.setTime(logRequest.getTime());
                 collectorLogPO.setCollectorRecordId(logRequest.getCollectRecordId());
                 collectorLogMapper.updateByPrimaryKeySelective(collectorLogPO);
@@ -597,50 +570,51 @@ public class AgentServiceImpl implements AgentService {
     @Transactional(rollbackFor = RuntimeException.class)
     @Override
     public void runningStartSignal(String token, String cloudAccountId, CollectRecordInfo collectRecordInfo) {
-        log.info("runningStartSignal, cloudAccountId:{}, collectRecordInfo:{}", cloudAccountId, collectRecordInfo);
-        CollectorRecordPO collectorRecordPO = collectorRecordMapper.selectByPrimaryKey(collectRecordInfo.getCollectRecordId());
-        if (collectorRecordPO != null) {
-            collectorRecordPO.setStartTime(new Date());
-            collectorRecordPO.setCollectRecordInfo(JSON.toJSONString(collectRecordInfo, SerializerFeature.WriteMapNullValue));
-            collectorRecordMapper.updateByPrimaryKeySelective(collectorRecordPO);
-
-            if (collectRecordInfo.getEnableCollection()) {
-                CloudAccountPO cloudAccountPO = cloudAccountMapper.findByCloudAccountId(cloudAccountId);
-                AgentRegistryPO agentRegistryPO = agentRegistryMapper.findOne(cloudAccountPO.getPlatform(), collectorRecordPO.getRegistryValue());
-                CompletableFuture.runAsync(() -> accountStartCollectPreHandler(Collections.singletonList(cloudAccountPO), agentRegistryPO), threadPoolConfig.asyncServiceExecutor())
-                        .exceptionally(e -> {
-                            log.error("Error in accountStartCollectPreHandler", e);
-                            return null;
-                        });
-            }
+        AgentRegistryPO agent = requireCollector(token);
+        if (collectRecordInfo == null || !Objects.equals(cloudAccountId, collectRecordInfo.getCloudAccountId())
+                || !agent.getPlatform().equals(collectRecordInfo.getPlatform())) {
+            throw new BizException("Collector start scope mismatch");
         }
+        CloudAccountPO account = requireEnabledAccount(agent, cloudAccountId);
+        CollectorRecordPO record = requireAssignment(agent, cloudAccountId, collectRecordInfo.getCollectRecordId(),
+                collectorRecordMapper.lockLatestForAccount(cloudAccountId, agent.getPlatform()));
+        CollectRecordInfo previous = JSON.parseObject(record.getCollectRecordInfo(), CollectRecordInfo.class);
+        if (previous != null && previous.getEnableCollection() != null) {
+            return; // A retry must not mark already-reported resources for deletion again.
+        }
+        if (collectRecordInfo.getEnableCollection() == null) {
+            throw new BizException("Missing collection decision");
+        }
+        record.setStartTime(new Date());
+        record.setCollectRecordInfo(JSON.toJSONString(collectRecordInfo, SerializerFeature.WriteMapNullValue));
+        collectorRecordMapper.updateByPrimaryKeySelective(record);
 
-
+        if (Boolean.TRUE.equals(collectRecordInfo.getEnableCollection())) {
+            cloudAccountMapper.setCollectionState(account.getId(), Status.running.name(), new Date());
+            delResourceService.preDeleteByCloudAccountId(account.getCloudAccountId(), agent.getPlatform());
+        }
     }
 
     @Transactional(rollbackFor = RuntimeException.class)
     @Override
-    public void runningFinishSignal(String cloudAccountId, Long taskId) {
-        CloudAccountPO cloudAccountPO = cloudAccountMapper.findByCloudAccountId(cloudAccountId);
-        if (cloudAccountPO == null) {
-            log.error("Cloud account not found, cloudAccountId:{}", cloudAccountId);
-            return;
+    public void runningFinishSignal(String token, String cloudAccountId, Long recordId, Long taskId) {
+        AgentRegistryPO agent = requireCollector(token);
+        CloudAccountPO account = requireEnabledAccount(agent, cloudAccountId);
+        CollectorRecordPO collectorRecordPO = requireAssignment(agent, cloudAccountId, recordId,
+                collectorRecordMapper.lockLatestForAccount(cloudAccountId, agent.getPlatform()));
+        if (taskId != null && taskId > 0) {
+            if (collectorTaskMapper.completeOwnedTask(taskId, cloudAccountId, agent.getPlatform(), agent.getRegistryValue()) != 1) {
+                throw new BizException("Collector task scope mismatch");
+            }
         }
-
-        // Update cloud account collection status
-        cloudAccountPO.setCollectorStatus(Status.waiting.name());
-        cloudAccountPO.setLastScanTime(new Date());
-        cloudAccountMapper.updateByPrimaryKeySelective(cloudAccountPO);
+        cloudAccountMapper.setCollectionState(account.getId(), Status.waiting.name(), new Date());
 
         // update collector record
-        CollectorRecordPO collectorRecordPO = collectorRecordMapper.findLastOne(cloudAccountId);
-        if (collectorRecordPO != null) {
-            collectorRecordPO.setEndTime(new Date());
-            collectorRecordMapper.updateByPrimaryKeySelective(collectorRecordPO);
-        }
+        collectorRecordPO.setEndTime(new Date());
+        collectorRecordMapper.updateByPrimaryKeySelective(collectorRecordPO);
 
         // delete historical collect record
-        CollectorRecordDTO collectorRecordDTO = CollectorRecordDTO.builder().cloudAccountId(cloudAccountId).build();
+        CollectorRecordDTO collectorRecordDTO = CollectorRecordDTO.builder().cloudAccountId(cloudAccountId).platform(agent.getPlatform()).build();
         List<CollectorRecordPO> list = collectorRecordMapper.findList(collectorRecordDTO);
 
         final int storeRecordCount = 10;
@@ -653,46 +627,19 @@ public class AgentServiceImpl implements AgentService {
             }
         }
 
-        // Modify task status
-        if (taskId != null && taskId > 0) {
-            collectorTaskRepository.updateTaskStatus(List.of(taskId), TaskStatus.done.name());
-            log.info("Task status updated, taskId:{}", taskId);
-        }
-
         log.info("Cloud account collection finished, cloudAccountId:{}", cloudAccountId);
 
-        CollectorRecordPO lastOneCollectRecord = collectorRecordMapper.findLastOne(cloudAccountId);
-        if (lastOneCollectRecord != null) {
-            CollectRecordInfo collectRecordInfo = JSON.parseObject(lastOneCollectRecord.getCollectRecordInfo(), CollectRecordInfo.class);
-            if (collectRecordInfo != null && collectRecordInfo.getEnableCollection()) {
-                log.info("Delete historical version data or scan, cloudAccountId:{}", cloudAccountId);
-                // Delayed tasks:Delete historical version data
-                // Delete 10s to prevent data submission from not completing
-                SchedulerManager.getScheduler().schedule(
-                        () ->
-                        {
-                            try {
-                                clearJob.commitDeleteResourceByCloudAccount(cloudAccountId);
-                                accountScanJob.scanByCloudAccountId(cloudAccountId);
-                            } catch (Exception e) {
-                                log.error("Delete historical version data or scan failed, cloudAccountId:{}", cloudAccountId, e);
-                            }
-                        },
-                        60,
-                        TimeUnit.SECONDS
-                );
-            } else if (collectRecordInfo != null) {
-                // Modify the account asset's latest acquisition time is the current time
-                // TODO There is database lock contention, which makes it prone to timeouts
-//                SchedulerManager.getScheduler().schedule(
-//                        () ->
-//                        {
-//                            saveResourceService.refreshResourceUpdateTime(cloudAccountId);
-//                        },
-//                        10,
-//                        TimeUnit.SECONDS
-//                );
-            }
+        CollectRecordInfo info = JSON.parseObject(collectorRecordPO.getCollectRecordInfo(), CollectRecordInfo.class);
+        if (info != null && Boolean.TRUE.equals(info.getEnableCollection())) {
+            SchedulerManager.getScheduler().schedule(() -> {
+                try {
+                    if (clearJob.commitDeleteResourceByCloudAccount(cloudAccountId, agent.getPlatform(), recordId)) {
+                        accountScanJob.scanByCloudAccountId(cloudAccountId, agent.getPlatform());
+                    }
+                } catch (Exception e) {
+                    log.error("Failed to clean up and scan account {}", cloudAccountId, e);
+                }
+            }, 60, TimeUnit.SECONDS);
         }
     }
 
@@ -708,15 +655,15 @@ public class AgentServiceImpl implements AgentService {
         list.forEach(agentRegistryPO -> {
 
             if (agentRegistryPO.getStatus().equals(Status.exit.name())) {
-                clear(agentRegistryPO.getId());
+                agentRegistryMapper.deleteByPrimaryKey(agentRegistryPO.getId());
+                releaseAccounts(agentRegistryPO.getId());
                 return;
             }
 
             // If the patient is in a healthy state, a heartbeat of 1 minute will be changed to unhealthy.
             if (agentRegistryPO.getStatus().equals(Status.valid.name())) {
                 if (System.currentTimeMillis() - agentRegistryPO.getRegistryTime().getTime() > 60 * 1000) {
-                    agentRegistryPO.setStatus(Status.unusual.name());
-                    agentRegistryMapper.updateByPrimaryKeySelective(agentRegistryPO);
+                    agentRegistryMapper.transitionHealth(agentRegistryPO, Status.unusual.name());
                 }
                 return;
             }
@@ -724,24 +671,33 @@ public class AgentServiceImpl implements AgentService {
             // Unhealthy, no heartbeat within 5 minutes will be changed to offline
             if (agentRegistryPO.getStatus().equals(Status.unusual.name())) {
                 if (System.currentTimeMillis() - agentRegistryPO.getRegistryTime().getTime() > 5 * 60 * 1000) {
-                    clear(agentRegistryPO.getId());
+                    if (agentRegistryMapper.transitionHealth(agentRegistryPO, Status.invalid.name()) != 0) {
+                        // Keep the device session stable when the same installation reconnects.
+                        releaseAccounts(agentRegistryPO.getId());
+                    }
                 }
             }
         });
     }
 
-    private void clear(Long id) {
-        agentRegistryMapper.deleteByPrimaryKey(id);
+    private void releaseAccounts(Long id) {
         List<AgentRegistryCloudAccountPO> agentRegistryCloudAccountPOList = agentRegistryCloudAccountMapper
                 .findList(id);
         // Change the detection status of the corresponding account account to pending detection
         if (!agentRegistryCloudAccountPOList.isEmpty()) {
             for (AgentRegistryCloudAccountPO po : agentRegistryCloudAccountPOList) {
+                CloudAccountPO account = cloudAccountMapper.lockEligibleTaskAccount(po.getCloudAccountId(), po.getPlatform(), null);
                 agentRegistryCloudAccountMapper.deleteByPrimaryKey(po.getId());
-                CloudAccountPO cloudAccountPO = cloudAccountMapper.findByCloudAccountId(po.getCloudAccountId());
-                if (cloudAccountPO != null && Status.running.name().equals(cloudAccountPO.getCollectorStatus())) {
-                    cloudAccountPO.setCollectorStatus(Status.waiting.name());
-                    cloudAccountMapper.updateByPrimaryKeySelective(cloudAccountPO);
+                if (account == null) {
+                    continue;
+                }
+                CollectorRecordPO latest = collectorRecordMapper.lockLatestForAccount(po.getCloudAccountId(), po.getPlatform());
+                if (latest != null && latest.getEndTime() == null
+                        && Objects.equals(latest.getRegistryValue(), po.getRegistryValue())
+                        && Objects.equals(latest.getPlatform(), po.getPlatform())) {
+                    cloudAccountMapper.releaseOwnedCollection(po.getCloudAccountId(), po.getPlatform(), latest.getId(), po.getRegistryValue());
+                    latest.setEndTime(new Date());
+                    collectorRecordMapper.updateByPrimaryKeySelective(latest);
                 }
             }
         }
@@ -749,25 +705,16 @@ public class AgentServiceImpl implements AgentService {
 
     @Override
     public void initCloudAccountCollectStatus() {
-        CloudAccountDTO cloudAccountDTO = CloudAccountDTO.builder().collectorStatus(Status.running.name()).build();
-        List<CloudAccountPO> cloudAccountPOS = cloudAccountMapper.findList(cloudAccountDTO);
-        for (CloudAccountPO cloudAccountPO : cloudAccountPOS) {
-            // 8h has not been scanned, the status is waiting
-            if (cloudAccountPO.getLastScanTime() == null
-                    || System.currentTimeMillis() - cloudAccountPO.getLastScanTime().getTime() > 8 * 60 * 60 * 1000) {
-                cloudAccountPO.setCollectorStatus(Status.waiting.name());
-                cloudAccountMapper.updateByPrimaryKeySelective(cloudAccountPO);
-            }
-        }
+        cloudAccountMapper.resetExpiredCollections();
     }
 
     @Override
-    public List<TaskResp> listCollectorTask(String persistentToken, String registryValue, String platform) throws Exception {
+    public List<TaskResp> listCollectorTask(String persistentToken, String registryValue, String platform, List<String> sites) throws Exception {
         AgentRegistryPO agentRegistryPO = checkPersistentToken(platform, registryValue, persistentToken);
         if (agentRegistryPO.getSecretKey() == null) {
             throw new RuntimeException(platform + ":" + registryValue + "SecretKey not exist");
         }
 
-        return collectorTaskRepository.lockTask(agentRegistryPO.getRegistryValue(), platform);
+        return collectorTaskRepository.lockTask(agentRegistryPO.getRegistryValue(), platform, sites);
     }
 }

@@ -27,8 +27,11 @@ import com.alipay.application.service.resource.IQueryResource;
 import com.alipay.application.service.rule.WhitedRuleService;
 import com.alipay.application.service.system.OpenApiService;
 import com.alipay.application.service.system.TenantService;
+import com.alipay.application.service.system.domain.User;
+import com.alipay.application.service.system.domain.enums.Status;
 import com.alipay.application.service.system.domain.repo.UserRepository;
 import com.alipay.application.service.system.utils.DigestSignUtils;
+import com.alipay.application.service.system.utils.PortalSessionService;
 import com.alipay.application.share.vo.ApiResponse;
 import com.alipay.dao.mapper.CloudAccountMapper;
 import com.alipay.dao.mapper.OpenApiAuthMapper;
@@ -71,11 +74,12 @@ import static org.mockito.Mockito.when;
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {"server.address=127.0.0.1", "spring.main.banner-mode=off"})
 @MockitoBean(types = {CloudAccountService.class, CloudAccountMapper.class, IQueryResource.class,
-        WhitedRuleService.class, Platform.class, TenantService.class, UserRepository.class})
+        WhitedRuleService.class, Platform.class, TenantService.class})
 class WebCompatibilityTest {
     private static final String ACCOUNT_LIST = "/api/open/v1/queryCloudAccountList?platform=TEST";
     @LocalServerPort int port;
     @MockitoBean OpenApiAuthMapper openApiAuthMapper;
+    @MockitoBean UserRepository userRepository;
     @MockitoBean OpenApiService openApiService;
     private final ObjectMapper json = new ObjectMapper();
     private final HttpClient client = HttpClient.newBuilder().cookieHandler(new CookieManager()).build();
@@ -125,7 +129,14 @@ class WebCompatibilityTest {
         String timestamp = Long.toString(Instant.now().getEpochSecond());
         var credential = new OpenApiAuthPO();
         credential.setSecretKey(secret);
+        credential.setOwnerUid(7L);
+        credential.setUserId("integration-owner");
+        User owner = new User();
+        owner.setId(7L);
+        owner.setUserId("integration-owner");
+        owner.setStatus(Status.valid);
         when(openApiAuthMapper.findByAccessKey(key)).thenReturn(credential);
+        when(userRepository.find("integration-owner")).thenReturn(owner);
         when(openApiService.queryCloudAccountList("TEST")).thenReturn(new ApiResponse<>(List.of()));
 
         String signature = version.equals("V2")
@@ -162,7 +173,7 @@ class WebCompatibilityTest {
             "org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration",
             "org.springframework.boot.autoconfigure.jdbc.DataSourceTransactionManagerAutoConfiguration",
             "org.mybatis.spring.boot.autoconfigure.MybatisAutoConfiguration"})
-    @Import({WebMvcConfig.class, MessageConfig.class, PermissionInterceptor.class, OpenApiInterceptor.class,
+    @Import({WebMvcConfig.class, MessageConfig.class, PermissionInterceptor.class, PortalSessionService.class, OpenApiInterceptor.class,
             LangContextInterceptor.class, GlobalExceptionHandler.class, Probe.class,
             OpenApiController.class, OpenApiAspect.class, DigestSignUtils.class})
     static class Config {

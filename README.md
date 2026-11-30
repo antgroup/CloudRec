@@ -57,7 +57,7 @@ the [release checklist](RELEASE.md) before publishing Lite binaries.
 
 + [🔗Rich inspection rules ](https://docs.cloudrec.cloud/Introductions/Detectionrules/)in addition to the built-in high-risk rules, it provides a flexible rule configuration engine based on OPA and supports multiple asset association analysis.
 + [🔗Multi-Cloud support ](https://docs.cloudrec.cloud/Introductions/Multi-Cloudsupport/): Built-in support for Alibaba Cloud, AWS, GCP and other cloud service providers, and can expand proprietary cloud on demand; It also provides Collector collection framework, which can be expanded and support other cloud vendors on demand.
-+ User-friendly page: intuitive UI interface, convenient for users to carry out asset management, rule editing, risk operation, support multi-tenant
++ The web UI supports asset management, rule editing, and risk review. Teams can organize members and cloud accounts by tenant.
 
 ## 🌟 Modules
 
@@ -81,6 +81,14 @@ Choose the path that matches your team:
   operations. Use the deployment steps below.
 
 ### Full CloudRec Server
+
+Tenants help teams in one organization manage members and cloud accounts.
+CloudRec does not enforce strict security isolation between tenants in the same
+instance.
+
+We recommend self-hosting CloudRec and assigning access to users and integrations
+according to business needs. Deploy separate instances for customers or business
+units that require strict isolation. See [tenant management and security](SECURITY.md#tenant-isolation-in-the-cloudrec-server).
 
 ```
 git clone https://github.com/antgroup/CloudRec.git

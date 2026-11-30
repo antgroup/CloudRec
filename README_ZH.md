@@ -48,7 +48,7 @@ CloudRec Lite 尤其适合阿里云快速体检、本地演示、CI 风格规则
 
 + [🔗丰富的巡检规则](https://cloudrec.yuque.com/org-wiki-cloudrec-iew3sz/hocvhx/woi2erlkl5s4k4a1)：除内置的高危规则外，提供了基于OPA的灵活规则配置引擎，且支持多个资产关联分析
 + [🔗混合云支持](https://cloudrec.yuque.com/org-wiki-cloudrec-iew3sz/hocvhx/wx0er2045iwivp03)：内置支持阿里云、AWS、华为云、腾讯云等多种云服务提供商，并可按需扩展专有云；并提供了Collector采集框架，可按需拓展支持其他云厂商
-+ 用户友好的页面：直观的UI界面，方便用户进行资产管理、规则编辑、风险运营，支持多租户
++ 支持在页面中管理资产、编辑规则、处置风险，并按租户组织成员和云账号。
 
 ## 🌟 核心能力矩阵
 
@@ -66,6 +66,12 @@ CloudRec Lite 尤其适合阿里云快速体检、本地演示、CI 风格规则
 
 + **CloudRec Lite**：本地单二进制、无需服务端，适合快速发现阿里云风险。见 [lite/README.md](lite/README.md)。
 + **完整 CloudRec**：服务端、Collector、多用户和企业化运营能力。继续使用下面的部署文档。
+
+### 完整 CloudRec 服务端
+
+CloudRec 的租户仅用于功能管理，方便同一组织按团队管理成员和云账号。同一实例内没有严格的租户安全隔离机制。
+
+建议企业自行部署 CloudRec，按业务需要管理用户和集成的权限。需要严格隔离的客户或业务部门应分别部署独立实例。详见[服务端租户说明](SECURITY.md#tenant-isolation-in-the-cloudrec-server)。
 
 + [docker compose 部署](https://cloudrec.yuque.com/org-wiki-cloudrec-iew3sz/hocvhx/nx2syhgl3boeivqe)
 + [普通部署](https://cloudrec.yuque.com/org-wiki-cloudrec-iew3sz/hocvhx/mq6ofobgh3tle32c)

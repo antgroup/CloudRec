@@ -1,6 +1,9 @@
 # Tenant Management
 
-The tenant management module is used to create tenants and manage tenant members. 
+Tenants help teams in the same organization manage members and cloud accounts.
+A shared CloudRec instance does not enforce strict security isolation between
+tenants. Assign user permissions according to each team's responsibilities and
+use separate instances when strict isolation is required. See the [server security policy](https://github.com/antgroup/CloudRec/blob/main/SECURITY.md#tenant-isolation-in-the-cloudrec-server).
 
 There are two tenants by default: 
 

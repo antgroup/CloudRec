@@ -1,6 +1,6 @@
 > **Notice / 公告:** This repository, including CloudRec and CloudRec Lite, is scheduled to be archived on **January 4, 2027 (UTC+8)**. Please see the [archive notice and community discussion](https://github.com/antgroup/CloudRec/issues/128) for details and submit feedback by **January 3, 2027, 23:59 (UTC+8)**.
 >
-> 本仓库（包括 CloudRec 和 CloudRec Lite）计划于 **2027 年 1 月 4 日（北京时间）**归档。详情及后续安排见[归档公示与社区讨论](https://github.com/antgroup/CloudRec/issues/128)，欢迎于 **2027 年 1 月 3 日 23:59（北京时间）前**反馈。
+> 本仓库（包括 CloudRec 和 CloudRec Lite）计划于 **2027 年 1 月 4 日（北京时间）** 归档。详情及后续安排见[归档公示与社区讨论](https://github.com/antgroup/CloudRec/issues/128)，欢迎于 **2027 年 1 月 3 日 23:59（北京时间）前**反馈。
 
 <div align="center">
   <h1><img src="doc/images/logo.png" width="20"> CloudRec</h1>

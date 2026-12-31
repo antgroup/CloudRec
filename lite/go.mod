@@ -1,6 +1,6 @@
 module github.com/antgroup/CloudRec/lite
 
-go 1.23.0
+go 1.25.0
 
 require (
 	github.com/alibabacloud-go/alb-20200616/v2 v2.2.0
@@ -121,7 +121,7 @@ require (
 	github.com/yusufpapurcu/wmi v1.2.4 // indirect
 	go.uber.org/multierr v1.10.0 // indirect
 	golang.org/x/net v0.33.0 // indirect
-	golang.org/x/text v0.21.0 // indirect
+	golang.org/x/text v0.39.0 // indirect
 	golang.org/x/time v0.8.0 // indirect
 	gopkg.in/ini.v1 v1.67.0 // indirect
 	gopkg.in/natefinch/lumberjack.v2 v2.2.1 // indirect
